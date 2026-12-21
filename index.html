@@ -167,6 +167,7 @@ footer a { color: var(--muted); }
 
       <div class="controls">
         <button class="power" id="power" aria-pressed="false">▶ Bekapcsolás</button>
+        <button class="power" id="resume" hidden>▶ Folytatás</button>
         <button class="ghost" id="skip" disabled>Következő ⏭</button>
         <div class="knob">
           <label for="vol">Hangerő <output id="volOut">80</output></label>
@@ -624,6 +625,36 @@ const TRACKS = [
   { id: "cCiMVpRh-Kk", t: "béke", a: "Azahriah x DESH ft. Young Fly, Lord Panamo, Copy Con" },
   { id: "NLhi0he4_iI", t: "NEXT N GO", a: "VINI x Nagy Bogi" },
   { id: "ugTuUirpaSo", t: "Jól leszek újra", a: "Nagy Bogi x DESH" },
+  { id: "lvSNIKK6r_M", t: "Elég jó", a: "KKevin x L.L. Junior" },
+  { id: "HhRF_ZlljxY", t: "Hot TopiCC", a: "KKevin feat. VINI" },
+  { id: "AgW3jegzfAI", t: "HOT A TÉMA", a: "KKevin feat. T. Danny" },
+  { id: "xrLcztSdU9I", t: "FLESS", a: "RZMVS x KKevin" },
+  { id: "VE0x8SLUed4", t: "TYSON", a: "Hundred Sins x VINI" },
+  { id: "NiQgthRNpkM", t: "VIPERA", a: "VINI" },
+  { id: "3JYAVSL7Zbc", t: "SZEXFANTOM", a: "Belano x VINI" },
+  { id: "h878EHsWiPU", t: "lassabban", a: "Dzsúdló feat. Schoblocher Barbara" },
+  { id: "dLU6Yz0mMOY", t: "jól vagyok", a: "Dzsúdló" },
+  { id: "Iw7iwSlBgis", t: "Daddy issues", a: "Dzsúdló" },
+  { id: "e9nd2XiXRUc", t: "második vágány", a: "Dzsúdló" },
+  { id: "aKYgh0h5BOQ", t: "VIZIPAÓK", a: "BETON.HOFI" },
+  { id: "iVkBdnWWalI", t: "INTERREGNUM", a: "BETON.HOFI", e: 134 },
+  { id: "i69fV1oq9gI", t: "DISNEY", a: "BETON.HOFI" },
+  { id: "xWZM7gI3fcs", t: "VÍZ", a: "Kapitány Máté, SilkSilver, BETON.HOFI, Fiatal Veterán" },
+  { id: "9WhMvMH6A8Y", t: "A VÁROS LASSAN ÉBRED", a: "Curtis x HENN", e: 183 },
+  { id: "ijBNrxLqEHk", t: "MIT TETTÉL VÉLEM?", a: "HENN" },
+  { id: "9y_Qf_0inKk", t: "Padka", a: "T. Danny", e: 263 },
+  { id: "41wcMx6o6T4", t: "Sephora", a: "T. Danny" },
+  { id: "K3JETGDvEq8", t: "GET DOWN", a: "VALMAR" },
+  { id: "qjxTjYuw9Fk", t: "rosalinda", a: "byealex és a slepp ft. Spacc" },
+  { id: "zsN6RnYlouM", t: "ALL NIGHT LONG", a: "VZS ft. Jojo, Gani" },
+  { id: "7G5H1CRoGWc", t: "Csak Téged", a: "Marics Peti" },
+  { id: "0Y9ljM5Fkr4", t: "CIA (Remix)", a: "Marics Peti feat. Dzsindzser, Spacc, szvory" },
+  { id: "ccwpcqCwkac", t: "CELICA", a: "Manuel", e: 174 },
+  { id: "K5st3wNjcbw", t: "Mennyország", a: "Lil Frakk, ticiapici" },
+  { id: "5OA8FKB_DAI", t: "Magnifique", a: "Lil Frakk" },
+  { id: "f2206Kwz4SM", t: "BOMBAY", a: "Co Lee & Blaize" },
+  { id: "MBYfp5uSVCY", t: "Bohócautó", a: "Carson Coma" },
+  { id: "zxJGd-5rq8A", t: "SMD", a: "GIAJ" },
 ];
 
 /* ---------- állapot ---------- */
@@ -642,6 +673,15 @@ let prep = null;           // előtöltés: { i, p, ready } – a következő sz
 const LEAD = 45;           // ennyi mp-cel az átúsztatás előtt kezdjük betölteni a következőt
 const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 let lastTick = performance.now();
+/* Telefonon, kikapcsolt képernyőnél a böngésző nem engedi elindítani a másik (néma) lejátszót.
+   Ilyenkor nincs átúsztatás: ugyanaz a lejátszó tölti be a következő számot. */
+const isMobile = isIOS || /Android/i.test(navigator.userAgent);
+const screenOff = () => document.hidden && isMobile;
+let lastLoad = 0;          // mikor kapott új számot utoljára a szóló lejátszó
+let played = false;        // megszólalt-e már a legutóbb betöltött szám
+let stallSince = 0;        // mióta nem szól semmi (0 = szól)
+let lastRetry = 0;
+let wasPlaying = false;    // szólt-e a zene, amikor a képernyő kikapcsolt
 let master = 80;
 let fadeLen = 8;
 let early = 0;             // "Korábbi váltás": ennyi mp-et levágunk minden klip végéből
@@ -721,17 +761,77 @@ function onPlayerError(i, e) {
     fade = null; pendingNext = false;
     setVol(active, master); slots[active].style.opacity = 1; slots[1 - active].style.opacity = 0;
     $("xfade").classList.remove("active");
+    // ha közben a régi szám véget ért, nincs mire várni → jöhet a következő
+    if (players[active].getPlayerState() !== YT.PlayerState.PLAYING) hardNext();
   }
   renderQueue();
 }
 
+/* A következő szám ugyanabban a lejátszóban, átúsztatás nélkül. Bármilyen félbemaradt váltásból kihoz. */
+function hardNext() {
+  if (!fade) pos++;        // félbemaradt váltásnál a pos már a bejövő számra mutat
+  const other = 1 - active;
+  fade = null; pendingNext = false; prep = null;
+  try { players[other].stopVideo(); } catch (_) {}
+  slots[active].style.opacity = 1; slots[other].style.opacity = 0;
+  slots[active].style.zIndex = 2; slots[other].style.zIndex = 1;
+  $("mOut").style.height = "0"; $("mIn").style.height = "0";
+  $("xfade").classList.remove("active");
+  startOn(active, trackAt(pos), master);
+  renderQueue();
+}
+
+/* Ha az utoljára betöltött szám meg sem szólalt, azt próbáljuk újra, nem ugorjuk át. */
+function nextOrRetry() { if (played) hardNext(); else startOn(active, current[active], master); }
+
+/* Őrszem: ha szólnia kellene, de csend van, újraindítja; ha úgy sem megy, továbblép vagy gombot ad. */
+function watchdog(now) {
+  const S = YT.PlayerState;
+  const i = fade ? fade.to : active;
+  const st = players[i].getPlayerState();
+  const other = fade ? players[fade.from].getPlayerState() : -1;
+  if (st === S.PLAYING || (fade && !fade.started && other === S.PLAYING)) {
+    stallSince = 0; $("resume").hidden = true; return;
+  }
+  if (!stallSince) { stallSince = now; lastRetry = now; return; }
+  const quiet = now - stallSince;
+  if (quiet > 3000) $("resume").hidden = false;
+  if (st === S.PAUSED && !fade && (document.hidden || !wasPlaying)) return;   // a hallgató vagy a telefon állította meg
+  if (quiet > 30000 && !document.hidden && st !== S.PAUSED && st !== S.ENDED) { stallSince = 0; hardNext(); return; } // beragadt videó
+  if (st === S.ENDED && !fade) { if (quiet > (played ? 2000 : 8000)) { stallSince = 0; nextOrRetry(); } return; }
+  if (now - lastRetry > 3000) { lastRetry = now; try { players[i].playVideo(); } catch (_) {} }
+}
+
+function resume() {
+  if (!on) return;
+  const S = YT.PlayerState;
+  if (fade) {
+    if (fade.started) { players[fade.to].playVideo(); } else { hardNext(); }
+  } else if (players[active].getPlayerState() === S.ENDED) nextOrRetry();
+  else players[active].playVideo();
+  stallSince = 0; $("resume").hidden = true;
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (!on || ready < 2) return;
+  const S = YT.PlayerState, now = performance.now();
+  const st = players[active].getPlayerState();
+  if (document.hidden) { wasPlaying = !!fade || st === S.PLAYING || st === S.BUFFERING; return; }
+  lastTick = now; stallSince = 0;
+  if (fade) fade.waitSince = now;
+  if (fade ? players[fade.to].getPlayerState() !== S.PLAYING : (st === S.ENDED || (wasPlaying && st !== S.PLAYING))) resume();
+});
+
 function onState(i, e) {
   if (!on) return;
   const S = YT.PlayerState;
-  if (e.data === S.ENDED && i === active && !fade) {
+  if (e.data === S.ENDED && i === active) {
+    if (screenOff()) { if (!fade || !fade.started) hardNext(); }
     // átúsztatás nélküli (0 mp) vagy elmaradt váltás → lépjünk
-    beginCrossfade(true);
+    else if (!fade) beginCrossfade(true);
   }
+  if (e.data === S.PLAYING && i === active) played = true;
+  if (e.data === S.PLAYING) wasPlaying = wasPlaying && document.hidden;
   // előtöltés: amint a háttérben elindult, megállítjuk az elején – a YouTube tovább pufferel
   if (e.data === S.PLAYING && prep && i === prep.i && !prep.ready && !(fade && fade.to === i)) {
     players[i].pauseVideo();
@@ -755,6 +855,7 @@ function setVol(i, v) { try { players[i].setVolume(Math.round(v)); } catch (_) {
 
 function startOn(i, tr, vol) {
   current[i] = tr;
+  if (i === active) { lastLoad = performance.now(); played = false; }
   setVol(i, vol);
   players[i].loadVideoById({ videoId: tr.id });
   players[i].playVideo();
@@ -790,7 +891,7 @@ function finishFade() {
   setVol(to, master);
   slots[to].style.opacity = 1; slots[from].style.opacity = 0;
   slots[to].style.zIndex = 2; slots[from].style.zIndex = 1;
-  active = to; fade = null; pendingNext = false;
+  active = to; fade = null; pendingNext = false; lastLoad = performance.now(); played = true;
   $("mOut").style.height = "0"; $("mIn").style.height = "0";
   $("xfade").classList.remove("active");
   showNow(); renderQueue();
@@ -799,6 +900,7 @@ function finishFade() {
 function tick() {
   const now = performance.now(), dt = now - lastTick; lastTick = now;
   if (!on || ready < 2) return;
+  watchdog(now);
   const p = players[active];
   const cur = p.getCurrentTime ? p.getCurrentTime() : 0;
   const fullDur = p.getDuration ? p.getDuration() : 0;
@@ -809,8 +911,15 @@ function tick() {
     $("fadezone").style.width = dur ? Math.min(100, fadeLen / dur * 100) + "%" : "0";
     $("tCur").textContent = fmt(cur); $("tDur").textContent = fmt(dur);
     const left = dur - cur;
+    // frissen betöltött számnál a YouTube még egy pillanatig a régi időt adja vissza
+    if (now - lastLoad < 2000) { $("xfadeTxt").textContent = "Indul a szám…"; return; }
     // 10 percnél hosszabb videó (koncertfilm, mix) nem rádióba való → tovább
     if (fullDur > 600 && current[active]) { bad.add(current[active].id); beginCrossfade(false); return; }
+    // kikapcsolt képernyő (telefon): a dal végén ugyanabban a lejátszóban megyünk tovább
+    if (screenOff()) {
+      if (dur > 20 && left <= 0.5 && p.getPlayerState() === YT.PlayerState.PLAYING) hardNext();
+      return;
+    }
     // időben elkezdjük a háttérben betölteni a következő számot (lassú netnél is kész lesz)
     if (!prep && dur > 20 && left <= fadeLen + LEAD) preload(1 - active, pos + 1);
     if (dur > 20 && left <= fadeLen + 0.25 && p.getPlayerState() === YT.PlayerState.PLAYING) beginCrossfade(false);
@@ -833,8 +942,9 @@ function tick() {
     if (x >= 1) finishFade();
   } else {
     $("xfadeTxt").innerHTML = "<strong>Töltődik</strong> ▸ " + esc(current[fade.to].t);
-    // 25 mp után sem indult el → ezt kihagyjuk, és a következővel próbálkozunk
-    if (now - fade.waitSince > 25000) onPlayerError(fade.to, { data: "timeout" });
+    // nem indult el időben → a szóló lejátszóban indítjuk el ugyanezt a számot (nem a szám hibás)
+    const silent = players[fade.from].getPlayerState() !== YT.PlayerState.PLAYING;
+    if (now - fade.waitSince > (silent ? 8000 : 25000)) hardNext();
   }
 }
 setInterval(tick, 100);
@@ -874,13 +984,18 @@ $("power").addEventListener("click", () => {
   } else {
     players.forEach((p) => { try { p.stopVideo(); } catch (_) {} });
     if (fade) { active = fade.to; fade = null; pendingNext = false; }
-    prep = null;
+    prep = null; stallSince = 0; wasPlaying = false; $("resume").hidden = true;
     $("xfade").classList.remove("active");
     $("xfadeTxt").textContent = "Az átúsztatás a szám utolsó másodperceiben indul.";
   }
   showNow(); renderQueue();
 });
-$("skip").addEventListener("click", () => { if (on) beginCrossfade(false); });
+$("skip").addEventListener("click", () => {
+  if (!on) return;
+  // ha épp elakadt egy váltás, a gomb kihoz belőle
+  if (fade && !fade.started) hardNext(); else beginCrossfade(false);
+});
+$("resume").addEventListener("click", resume);
 $("vol").addEventListener("input", (e) => {
   master = +e.target.value; $("volOut").textContent = master;
   if (!fade) setVol(active, master);
