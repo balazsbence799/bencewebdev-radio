@@ -125,6 +125,17 @@ a.brave span span { display: block; color: var(--muted); font-size: 12.5px; line
 .note { color: var(--muted); font-size: 12.5px; margin: 10px 0 0; }
 footer { color: var(--muted); font-size: 12.5px; text-align: center; }
 footer a { color: var(--muted); }
+/* Zsebmód: fekete képernyő, csak a videó és a cím látszik; a képernyő ébren marad, az érintés nem kapcsol semmit */
+body.pocket { background: #000; }
+body.pocket header, body.pocket aside, body.pocket footer, body.pocket .progress,
+body.pocket .xfade, body.pocket .controls, body.pocket .awake { display: none; }
+body.pocket main { min-height: calc(100vh - 60px); align-content: center; }
+body.pocket .deck { background: #000; border-color: #000; }
+body.pocket .display { text-align: center; opacity: .55; }
+#shield { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center;
+  padding-bottom: max(28px, env(safe-area-inset-bottom, 0px)); color: #555; font: 500 13px var(--font-body);
+  touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.awake { color: var(--muted); font-size: 12.5px; margin: -8px 20px 16px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -165,10 +176,11 @@ footer a { color: var(--muted); }
         <div class="txt" id="xfadeTxt">Az átúsztatás a szám utolsó másodperceiben indul.</div>
       </div>
 
-      <div class="controls">
+      <div class="controls" id="controls">
         <button class="power" id="power" aria-pressed="false">▶ Bekapcsolás</button>
         <button class="power" id="resume" hidden>▶ Folytatás</button>
         <button class="ghost" id="skip" disabled>Következő ⏭</button>
+        <button class="ghost" id="pocket" disabled>Zsebmód</button>
         <div class="knob">
           <label for="vol">Hangerő <output id="volOut">80</output></label>
           <input type="range" id="vol" min="0" max="100" value="80">
@@ -182,6 +194,7 @@ footer a { color: var(--muted); }
           <input type="range" id="early" min="0" max="30" value="0">
         </div>
       </div>
+      <p class="awake" id="awake" hidden></p>
     </section>
 
     <aside>
@@ -212,6 +225,7 @@ footer a { color: var(--muted); }
   </footer>
 </div>
 
+<div id="shield" hidden>Dupla koppintás: kilépés a Zsebmódból</div>
 <script>
 /* ================================================================
    MŰSORLISTA – ide írd a számokat (YouTube videó ID + cím + előadó).
@@ -681,6 +695,10 @@ let lastLoad = 0;          // mikor kapott új számot utoljára a szóló lejá
 let played = false;        // megszólalt-e már a legutóbb betöltött szám
 let stallSince = 0;        // mióta nem szól semmi (0 = szól)
 let lastRetry = 0;
+let solo = null;           // {base, n}: kikapcsolt képernyőnél a YouTube saját listája viszi tovább a számokat
+const SOLO_N = 15;
+const soloIdx = () => solo ? solo.ids.indexOf((players[active].getVideoData() || {}).video_id) : -1;
+const soloMid = () => { const k = soloIdx(); return k >= 0 && k < solo.n - 1; };  // van még szám a listában
 let wasPlaying = false;    // szólt-e a zene, amikor a képernyő kikapcsolt
 let master = 80;
 let fadeLen = 8;
@@ -777,8 +795,26 @@ function hardNext() {
   slots[active].style.zIndex = 2; slots[other].style.zIndex = 1;
   $("mOut").style.height = "0"; $("mIn").style.height = "0";
   $("xfade").classList.remove("active");
-  startOn(active, trackAt(pos), master);
+  if (screenOff()) {
+    // a YouTube a listán magától lép tovább, akkor is, ha az oldal közben alszik
+    const ids = []; for (let k = 0; k < SOLO_N; k++) ids.push(trackAt(pos + k).id);
+    current[active] = trackAt(pos); lastLoad = performance.now(); played = false;
+    solo = { base: pos, n: SOLO_N, ids };
+    setVol(active, master);
+    players[active].loadPlaylist(ids, 0, 0);
+    showNow();
+  } else startOn(active, trackAt(pos), master);
   renderQueue();
+}
+
+/* A YouTube listája közben továbbléphetett: igazítsuk hozzá, mi szól. */
+function syncSolo() {
+  if (!solo) return;
+  const idx = soloIdx();   // a videó azonosítója alapján: a lista sorszáma betöltéskor pontatlan
+  if (idx >= 0 && solo.base + idx !== pos) {
+    pos = solo.base + idx; current[active] = trackAt(pos);
+    lastLoad = performance.now(); showNow(); renderQueue();
+  }
 }
 
 /* Ha az utoljára betöltött szám meg sem szólalt, azt próbáljuk újra, nem ugorjuk át. */
@@ -798,6 +834,7 @@ function watchdog(now) {
   if (quiet > 3000) $("resume").hidden = false;
   if (st === S.PAUSED && !fade && (document.hidden || !wasPlaying)) return;   // a hallgató vagy a telefon állította meg
   if (quiet > 30000 && !document.hidden && st !== S.PAUSED && st !== S.ENDED) { stallSince = 0; hardNext(); return; } // beragadt videó
+  if (st === S.ENDED && !fade && soloMid()) return;
   if (st === S.ENDED && !fade) { if (quiet > (played ? 2000 : 8000)) { stallSince = 0; nextOrRetry(); } return; }
   if (now - lastRetry > 3000) { lastRetry = now; try { players[i].playVideo(); } catch (_) {} }
 }
@@ -816,7 +853,22 @@ document.addEventListener("visibilitychange", () => {
   if (!on || ready < 2) return;
   const S = YT.PlayerState, now = performance.now();
   const st = players[active].getPlayerState();
-  if (document.hidden) { wasPlaying = !!fade || st === S.PLAYING || st === S.BUFFERING; return; }
+  if (document.hidden) {
+    wasPlaying = !!fade || st === S.PLAYING || st === S.BUFFERING;
+    if (isMobile && prep) { try { players[prep.i].stopVideo(); } catch (_) {} prep = null; }
+    if (isMobile && fade && !fade.started && st === S.PLAYING) {
+      const other = fade.to;
+      fade = null; pendingNext = false; pos--;
+      try { players[other].stopVideo(); } catch (_) {}
+      setVol(active, master);
+      slots[active].style.opacity = 1; slots[other].style.opacity = 0;
+      $("mOut").style.height = "0"; $("mIn").style.height = "0";
+      $("xfade").classList.remove("active");
+      showNow(); renderQueue();
+    }
+    return;
+  }
+  syncSolo();
   lastTick = now; stallSince = 0;
   if (fade) fade.waitSince = now;
   if (fade ? players[fade.to].getPlayerState() !== S.PLAYING : (st === S.ENDED || (wasPlaying && st !== S.PLAYING))) resume();
@@ -825,6 +877,9 @@ document.addEventListener("visibilitychange", () => {
 function onState(i, e) {
   if (!on) return;
   const S = YT.PlayerState;
+  if (i === active && solo) syncSolo();
+  if (e.data === S.ENDED && i === active && soloMid()) return;   // a lista magától megy tovább
+  if (e.data === S.ENDED && i === active && solo && performance.now() - lastLoad < 2000) return; // a régi szám késve jelzett vége
   if (e.data === S.ENDED && i === active) {
     if (screenOff()) { if (!fade || !fade.started) hardNext(); }
     // átúsztatás nélküli (0 mp) vagy elmaradt váltás → lépjünk
@@ -855,6 +910,7 @@ function setVol(i, v) { try { players[i].setVolume(Math.round(v)); } catch (_) {
 
 function startOn(i, tr, vol) {
   current[i] = tr;
+  if (i === active) solo = null;
   if (i === active) { lastLoad = performance.now(); played = false; }
   setVol(i, vol);
   players[i].loadVideoById({ videoId: tr.id });
@@ -891,7 +947,7 @@ function finishFade() {
   setVol(to, master);
   slots[to].style.opacity = 1; slots[from].style.opacity = 0;
   slots[to].style.zIndex = 2; slots[from].style.zIndex = 1;
-  active = to; fade = null; pendingNext = false; lastLoad = performance.now(); played = true;
+  active = to; solo = null; fade = null; pendingNext = false; lastLoad = performance.now(); played = true;
   $("mOut").style.height = "0"; $("mIn").style.height = "0";
   $("xfade").classList.remove("active");
   showNow(); renderQueue();
@@ -917,7 +973,7 @@ function tick() {
     if (fullDur > 600 && current[active]) { bad.add(current[active].id); beginCrossfade(false); return; }
     // kikapcsolt képernyő (telefon): a dal végén ugyanabban a lejátszóban megyünk tovább
     if (screenOff()) {
-      if (dur > 20 && left <= 0.5 && p.getPlayerState() === YT.PlayerState.PLAYING) hardNext();
+      if (!solo && dur > 20 && left <= 0.5 && p.getPlayerState() === YT.PlayerState.PLAYING) hardNext();
       return;
     }
     // időben elkezdjük a háttérben betölteni a következő számot (lassú netnél is kész lesz)
@@ -988,6 +1044,9 @@ $("power").addEventListener("click", () => {
     $("xfade").classList.remove("active");
     $("xfadeTxt").textContent = "Az átúsztatás a szám utolsó másodperceiben indul.";
   }
+  $("pocket").disabled = !on;
+  if (!on) leavePocket();
+  keepAwake();
   showNow(); renderQueue();
 });
 $("skip").addEventListener("click", () => {
@@ -996,6 +1055,50 @@ $("skip").addEventListener("click", () => {
   if (fade && !fade.started) hardNext(); else beginCrossfade(false);
 });
 $("resume").addEventListener("click", resume);
+
+/* ---------- képernyő ébren tartása + Zsebmód ----------
+   Telefonon kikapcsolt képernyőnél a YouTube-lejátszó megáll, ezt egy oldal nem kerülheti meg.
+   Ezért amíg szól a rádió, ébren tartjuk a képernyőt; Zsebmódban fekete és érintésre nem reagál. */
+let wakeLock = null;
+const inPocket = () => document.body.classList.contains("pocket");
+async function keepAwake() {
+  const want = on && (isMobile || inPocket());
+  try {
+    if (want && !wakeLock) {
+      if (!("wakeLock" in navigator)) throw new Error("nincs");
+      wakeLock = await navigator.wakeLock.request("screen");
+      wakeLock.addEventListener("release", () => { wakeLock = null; });
+      $("awake").textContent = "A képernyő ébren marad, amíg szól a rádió. Letenni Zsebmódban érdemes.";
+      $("awake").hidden = false;
+    } else if (!want && wakeLock) { await wakeLock.release(); wakeLock = null; $("awake").hidden = true; }
+  } catch (_) {
+    if (want) { $("awake").textContent = "Ez a böngésző nem engedi ébren tartani a képernyőt. Állítsd hosszabbra a képernyő kikapcsolását a telefon beállításaiban."; $("awake").hidden = false; }
+  }
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) keepAwake(); });
+
+function enterPocket() {
+  if (!on) return;
+  document.body.classList.add("pocket");
+  $("shield").hidden = false;
+  try { const r = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); if (r) r.catch(() => {}); } catch (_) {}
+  keepAwake();
+}
+function leavePocket() {
+  if (!inPocket()) return;
+  document.body.classList.remove("pocket");
+  $("shield").hidden = true;
+  try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch (_) {}
+  keepAwake();
+}
+$("pocket").addEventListener("click", enterPocket);
+let lastTap = 0;
+$("shield").addEventListener("pointerup", (e) => {
+  e.preventDefault();
+  const t = performance.now();
+  if (t - lastTap < 450) leavePocket();
+  lastTap = t;
+});
 $("vol").addEventListener("input", (e) => {
   master = +e.target.value; $("volOut").textContent = master;
   if (!fade) setVol(active, master);
