@@ -732,7 +732,13 @@ let stallSince = 0;        // mióta nem szól semmi (0 = szól)
 let lastRetry = 0;
 let solo = null;           // {base, n}: kikapcsolt képernyőnél a YouTube saját listája viszi tovább a számokat
 const SOLO_N = 15;
-const soloIdx = () => solo ? solo.ids.indexOf((players[active].getVideoData() || {}).video_id) : -1;
+// két szám között a YouTube egy pillanatra üres azonosítót ad: ilyenkor az utoljára ismert hely számít
+const soloIdx = () => {
+  if (!solo) return -1;
+  const k = solo.ids.indexOf((players[active].getVideoData() || {}).video_id);
+  if (k >= 0) solo.at = k;
+  return solo.at;
+};
 const soloMid = () => { const k = soloIdx(); return k >= 0 && k < solo.n - 1; };  // van még szám a listában
 let wasPlaying = false;    // szólt-e a zene, amikor a képernyő kikapcsolt
 let master = 80;
@@ -752,7 +758,7 @@ function shuffle(arr) {
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 }
-/* KEDVENC: az ő számai gyakrabban szólnak – minden FAV_EVERY. szám tőle jön.
+/* KEDVENC: az ő számai gyakrabban szólnak – átlagosan minden FAV_EVERY. szám tőle jön.
    A kedvenc számai külön körben forognak, így egyik sem ismétlődik, amíg az összes le nem ment. */
 const FAVORITE = /desh/i;
 const FAV_EVERY = 3;
@@ -770,28 +776,53 @@ function blend(out, inc) {
   const ok = tempoGap(out.b, inc.b * rate) < 0.022;   // kb. 1,5%
   return { ok, rate: ok ? rate : 1, known: true };
 }
-function pairCost(out, inc) {
-  let c = Math.random() * 0.35;
-  if (!out) return c;
-  if (artistOf(out) === artistOf(inc)) c += 4;
-  if (!out.b || !inc.b) return c + 1.1;
-  const m = blend(out, inc);
-  c += m.ok ? (m.rate === 1 ? 0 : 0.5) : 1.2 + tempoGap(out.b, inc.b) * 3;
-  if (out.k !== undefined && inc.k !== undefined) c += Math.min(3, keyGap(out.k, inc.k)) * 0.25;
-  return c;
-}
 const artistOf = (tr) => tr.a.split(/ x | feat| ft|,|&/i)[0].trim().toLowerCase();
-// a kevert pakli elejéről (hogy senki ne ragadjon a végére) kivesszük azt, amelyik a legjobban illik az előzőhöz
-function takeBest(pool, prev) {
-  let best = 0, bc = Infinity;
-  const n = dj ? Math.min(pool.length, 70) : 1;
-  for (let j = 0; j < n; j++) { const c = pairCost(prev, TRACKS[pool[j]]); if (c < bc) { bc = c; best = j; } }
-  return pool.splice(best, 1)[0];
+/* ---------- előzmények: a böngésző megjegyzi, mi mikor szólt, így a következő adás nem ugyanazokkal jön ---------- */
+let marked = null;         // az utoljára feljegyzett szám
+let hist = null;           // { videó ID: sorszám }, minél nagyobb, annál frissebb
+function lastHeard(tr) {
+  if (!hist) { try { hist = JSON.parse(store.get("hist")) || {}; } catch (_) { hist = {}; } }
+  return hist[tr.id] || 0;
 }
-function nextFav(prev) {
-  if (!favPool.length) favPool = shuffle(TRACKS.map((_, i) => i).filter((i) => i !== lastFav && FAVORITE.test(TRACKS[i].a) && !bad.has(TRACKS[i].id)));
-  if (favPool.length) lastFav = takeBest(favPool, prev);
-  return favPool.length || lastFav >= 0 ? lastFav : undefined;
+function markPlayed(tr) {
+  lastHeard(tr);
+  hist[tr.id] = Object.values(hist).reduce((a, b) => Math.max(a, b), 0) + 1;
+  store.set("hist", JSON.stringify(hist));
+}
+// véletlen pakli, elöl azok, amik rég (vagy még sosem) szóltak
+const freshDeck = (idx) => shuffle(idx).sort((a, b) => lastHeard(TRACKS[a]) - lastHeard(TRACKS[b]));
+
+/* A következő szám: véletlen az összeillők közül, nem mindig a legjobban illő (attól lenne egyforma a sorrend).
+   Néha szándékosan bármi jöhet, így a ritka tempójú számok is sorra kerülnek, és az adás hangulatot vált. */
+const WILD = 0.2;
+function takeNext(pool, recent) {
+  const prev = recent[recent.length - 1];
+  const n = Math.min(pool.length, Math.max(30, Math.ceil(pool.length * 0.6)));   // a nemrég hallottak kimaradnak
+  const names = recent.slice(-3).map(artistOf);
+  let at = -1;
+  if (dj && prev && Math.random() > WILD) {
+    const last = recent.slice(-3);
+    const stuck = last.length === 3 && last.every((t) => t.b && prev.b && tempoGap(t.b, prev.b) < 0.03);  // rég egy tempóban vagyunk
+    let sum = 0;
+    for (let j = 0; j < n; j++) {
+      const tr = TRACKS[pool[j]], m = blend(prev, tr);
+      if (!m.ok || names.includes(artistOf(tr))) continue;
+      let wgt = m.rate === 1 ? 1 : stuck ? 3 : 0.8;
+      if (prev.k !== undefined && tr.k !== undefined && keyGap(prev.k, tr.k) <= 1) wgt *= 1.6;
+      sum += wgt;
+      if (Math.random() * sum < wgt) at = j;
+    }
+  }
+  if (at < 0) {
+    const m = dj ? Math.max(1, Math.ceil(n / 3)) : n;   // szabad választás a legrégebben hallottakból
+    for (let t = 0; t < 12; t++) { at = Math.floor(Math.random() * m); if (!names.includes(artistOf(TRACKS[pool[at]]))) break; }
+  }
+  return pool.splice(at, 1)[0];
+}
+function nextFav(recent) {
+  if (!favPool.length) favPool = freshDeck(TRACKS.map((_, i) => i).filter((i) => i !== lastFav && FAVORITE.test(TRACKS[i].a) && !bad.has(TRACKS[i].id)));
+  if (favPool.length) lastFav = takeNext(favPool, recent);
+  return lastFav >= 0 ? lastFav : undefined;
 }
 /* Átúsztatás hossza: DJ módban egész taktus. Illő tempónál 4 taktus, egyébként 2, hogy ne ütközzön a két ritmus. */
 function mixLen(out, inc) {
@@ -803,12 +834,15 @@ function mixLen(out, inc) {
 function setRate(i, r) { try { players[i].setPlaybackRate(r); } catch (_) {} }
 function refillQueue() {
   const last = queue[queue.length - 1];
-  const others = shuffle(TRACKS.map((_, i) => i).filter((i) => i !== last && !FAVORITE.test(TRACKS[i].a) && !bad.has(TRACKS[i].id)));
-  const next = [];
-  let prev = TRACKS[last], k = 0;
+  const others = freshDeck(TRACKS.map((_, i) => i).filter((i) => i !== last && !FAVORITE.test(TRACKS[i].a) && !bad.has(TRACKS[i].id)));
+  const next = [], recent = queue.slice(-3).map((i) => TRACKS[i]);
+  const add = (i) => { next.push(i); recent.push(TRACKS[i]); };
+  // a kedvenc átlagosan minden FAV_EVERY. szám, de nem kiszámíthatóan: hol sűrűbben, hol ritkábban
+  const gap = () => FAV_EVERY - 2 + Math.floor(Math.random() * 3);
+  let wait = gap();
   while (others.length) {
-    const i = takeBest(others, prev); next.push(i); prev = TRACKS[i];
-    if (++k % (FAV_EVERY - 1) === 0) { const f = nextFav(prev); if (f !== undefined) { next.push(f); prev = TRACKS[f]; } }
+    add(takeNext(others, recent));
+    if (--wait <= 0) { const f = nextFav(recent); if (f !== undefined) add(f); wait = gap(); }
   }
   queue = queue.concat(next);
 }
@@ -870,7 +904,7 @@ function hardNext() {
     // a YouTube a listán magától lép tovább, akkor is, ha az oldal közben alszik
     const ids = []; for (let k = 0; k < SOLO_N; k++) ids.push(trackAt(pos + k).id);
     current[active] = trackAt(pos); lastLoad = performance.now(); played = false;
-    solo = { base: pos, n: SOLO_N, ids };
+    solo = { base: pos, n: SOLO_N, ids, at: 0 };
     setVol(active, master); setRate(active, 1);
     players[active].loadPlaylist(ids, 0, 0);
     showNow();
@@ -905,7 +939,7 @@ function watchdog(now) {
   if (quiet > 3000) $("resume").hidden = false;
   if (st === S.PAUSED && !fade && (document.hidden || !wasPlaying)) return;   // a hallgató vagy a telefon állította meg
   if (quiet > 30000 && !document.hidden && st !== S.PAUSED && st !== S.ENDED) { stallSince = 0; hardNext(); return; } // beragadt videó
-  if (st === S.ENDED && !fade && soloMid()) return;
+  if (st === S.ENDED && !fade && soloMid() && quiet < 8000) return;   // a lista magától lép; ha mégsem, mi léptetünk
   if (st === S.ENDED && !fade) { if (quiet > (played ? 2000 : 8000)) { stallSince = 0; nextOrRetry(); } return; }
   if (now - lastRetry > 3000) { lastRetry = now; try { players[i].playVideo(); } catch (_) {} }
 }
@@ -1038,6 +1072,7 @@ function tick() {
   const dur = fullDur ? songEnd(current[active], fullDur) : 0;
 
   if (!fade) {
+    if (current[active] && current[active] !== marked && p.getPlayerState() === YT.PlayerState.PLAYING) { marked = current[active]; markPlayed(marked); }
     const nxt = trackAt(pos + 1), fl = mixLen(current[active], nxt);
     $("fill").style.width = dur ? Math.min(100, cur / dur * 100) + "%" : "0";
     $("fadezone").style.width = dur ? Math.min(100, fl / dur * 100) + "%" : "0";
@@ -1049,7 +1084,8 @@ function tick() {
     if (fullDur > 600 && current[active]) { bad.add(current[active].id); beginCrossfade(false); return; }
     // kikapcsolt képernyő (telefon): a dal végén ugyanabban a lejátszóban megyünk tovább
     if (screenOff()) {
-      if (!solo && dur > 20 && left <= 0.5 && p.getPlayerState() === YT.PlayerState.PLAYING) hardNext();
+      // nem az utolsó pillanatban: ha a régi szám betöltés közben ér véget, a YouTube átugrik egyet a listában
+      if (!solo && dur > 20 && left <= 1.6 && p.getPlayerState() === YT.PlayerState.PLAYING) hardNext();
       return;
     }
     // időben elkezdjük a háttérben betölteni a következő számot (lassú netnél is kész lesz)
@@ -1113,6 +1149,7 @@ $("power").addEventListener("click", () => {
   $("skip").disabled = !on;
   $("idle").hidden = on;
   if (on) {
+    if (marked) { queue.length = Math.min(queue.length, pos + 1); pos++; favPool = []; }   // újra bekapcsolva új sorrend jön
     slots[active].style.opacity = 1; slots[1 - active].style.opacity = 0;
     startOn(active, trackAt(pos), master);
   } else {
