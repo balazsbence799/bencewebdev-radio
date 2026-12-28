@@ -146,7 +146,17 @@ body.pocket .chan { color: #aaa; }
 #shield { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center;
   padding-bottom: max(28px, env(safe-area-inset-bottom, 0px)); color: #777; font: 500 13px var(--font);
   touch-action: manipulation; user-select: none; -webkit-user-select: none; }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+/* klubfények: lassan, két ütésenként lélegző fény a lejátszó mögött, nem villog */
+.stage { position: relative; min-width: 0; isolation: isolate; }
+.lights { position: absolute; inset: -26px; z-index: -1; border-radius: 48px; opacity: 0; pointer-events: none; filter: blur(34px); transition: opacity 1.2s;
+  background: conic-gradient(from 40deg, var(--accent), hsl(var(--hue, 265) 85% 58%), hsl(calc(var(--hue, 265) + 70) 85% 55%), var(--accent)); }
+.lights.on { opacity: .5; animation: breathe var(--beat, 1.2s) ease-in-out infinite alternate; }
+@keyframes breathe { from { transform: scale(.975); } to { transform: scale(1.02); } }
+@media (max-width: 860px) { .lights { inset: -22px -14px; } }
+body.pocket .lights { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .lights.on { animation: none; }
+  * { transition: none !important; } }
 </style>
 </head>
 <body>
@@ -161,6 +171,8 @@ body.pocket .chan { color: #aaa; }
   </header>
 
   <main>
+    <div class="stage">
+    <div class="lights" id="lights" aria-hidden="true"></div>
     <section class="deck" aria-label="Lejátszó">
       <div class="screen">
         <div class="slot" id="slotA"><div id="playerA"></div></div>
@@ -203,8 +215,16 @@ body.pocket .chan { color: #aaa; }
         <summary>Hang és keverés <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
         <div class="settings">
           <label class="dj" for="dj">
-            <span>DJ keverés<span>A számok tempójához igazítja a sorrendet és az átúsztatást.</span></span>
+            <span>DJ keverés<span>Tempóhoz és énekhez igazítja a sorrendet és a váltásokat.</span></span>
             <input type="checkbox" id="dj" role="switch" checked>
+          </label>
+          <label class="dj" for="club">
+            <span>Buli mód<span>A refrén végén vált, mint egy klubban. Kikapcsolva a számok az ének végéig szólnak.</span></span>
+            <input type="checkbox" id="club" role="switch" checked>
+          </label>
+          <label class="dj" for="fx">
+            <span>Átkötő effektek<span>Suhanás a váltáson, ha a két szám ritmusa eltér.</span></span>
+            <input type="checkbox" id="fx" role="switch" checked>
           </label>
           <div class="knob">
             <label for="vol">Hangerő <output id="volOut">80</output></label>
@@ -221,6 +241,7 @@ body.pocket .chan { color: #aaa; }
         </div>
       </details>
     </section>
+    </div>
 
     <aside>
       <section class="card">
@@ -256,454 +277,454 @@ body.pocket .chan { color: #aaa; }
    Nem kötelező: e = a dal valódi vége (mp), b = tempó (BPM), k = hangnem helye a kvintkörön (0–11).
    ================================================================ */
 const TRACKS = [
-  { id: "A1GnaBOXj7Q", t: "SUV 2", a: "DESH x Young Fly", b: 92, k: 8 },
-  { id: "oRDKjfTihjE", t: "KISKECE", a: "DESH x Young Fly", b: 128, k: 0 },
-  { id: "TBpYCZ-COrY", t: "TIP TIP", a: "DESH x Young Fly x Azahriah", b: 100, k: 8 },
-  { id: "DZhCZe3B8rA", t: "SUV", a: "DESH x Young Fly", b: 92, k: 8 },
-  { id: "jtcpb5Zml3g", t: "PANNONIA", a: "DESH x Young Fly x Azahriah", b: 124.9, k: 8 },
-  { id: "RC7_OkIRhgY", t: "VINNIPU", a: "DESH", b: 84, k: 9 },
-  { id: "eOoIFc1sDeo", t: "OHMAMMA", a: "DESH x Young Fly", b: 105, k: 8 },
-  { id: "q2AQHWwf57Y", t: "ROLLIN'", a: "DESH, Young Fly, KKevin", e: 200, b: 89, k: 4 },
+  { id: "A1GnaBOXj7Q", t: "SUV 2", a: "DESH x Young Fly", b: 92, k: 8, n: 5, v: 10.1, o: 137, x: 125.2 },
+  { id: "oRDKjfTihjE", t: "KISKECE", a: "DESH x Young Fly", b: 128, k: 0, n: 7, v: 8.1, o: 179.8, x: 142.5 },
+  { id: "TBpYCZ-COrY", t: "TIP TIP", a: "DESH x Young Fly x Azahriah", b: 100, k: 8, n: 5, v: 9.8, o: 173.3 },
+  { id: "DZhCZe3B8rA", t: "SUV", a: "DESH x Young Fly", b: 92, k: 8, n: 5, v: 9.1, o: 94.2 },
+  { id: "jtcpb5Zml3g", t: "PANNONIA", a: "DESH x Young Fly x Azahriah", b: 124.9, k: 8, n: 6, v: 7.7, o: 142.3, x: 104.3 },
+  { id: "RC7_OkIRhgY", t: "VINNIPU", a: "DESH", b: 84, k: 9, n: 3, v: 11.6, o: 102.3, x: 88.6 },
+  { id: "eOoIFc1sDeo", t: "OHMAMMA", a: "DESH x Young Fly", b: 105, k: 8, n: 6, v: 9.1, o: 146.1 },
+  { id: "q2AQHWwf57Y", t: "ROLLIN'", a: "DESH, Young Fly, KKevin", e: 200, b: 89, k: 4, n: 4, v: 1.9, o: 184.9 },
   { id: "evqIjpWJUg0", t: "BANDANA | S600 MAYBACH", a: "KKevin, Young Fly, DESH" },
-  { id: "RT00oAdUmYc", t: "MOKKA", a: "DESH x Young Fly", e: 164, b: 120, k: 7 },
-  { id: "KHlWdiZKrBY", t: "HONEYMOON", a: "DESH, Young Fly", b: 113.9, k: 1 },
-  { id: "SHTqyvPB78E", t: "RAMPAPAPAM", a: "DESH, Azahriah, Young Fly, Lord Panamo", e: 190, b: 93, k: 0 },
-  { id: "OuMq5pSVVwU", t: "3korty", a: "Azahriah", b: 103, k: 9 },
-  { id: "7OYsYScnArI", t: "four moods", a: "Azahriah", b: 136, k: 2 },
-  { id: "L99hpL5rLrs", t: "introvertált dal", a: "Azahriah", e: 170 },
-  { id: "OOvNkoO-xDE", t: "gát", a: "Azahriah", b: 104 },
-  { id: "Mfy0OweIo3w", t: "mind1", a: "Azahriah x Desh", b: 103.9, k: 3 },
-  { id: "GyS1CLUUp8A", t: "MÉREG", a: "TIAH x Giaj x T. Danny", b: 102, k: 0 },
-  { id: "gKWSZeSBZQQ", t: "KARMA", a: "TIAH x Essemm", e: 188, b: 101, k: 4 },
-  { id: "fBjqNQhlDAQ", t: "LEPEREG", a: "TIAH", b: 102, k: 0 },
-  { id: "C5n9erzao7M", t: "POFÁTLAN", a: "TIAH", e: 183, b: 95.3, k: 9 },
-  { id: "DkGLa12Wflo", t: "GYÚRJÁ RÁ", a: "Tirpa feat. TIAH", e: 185, b: 92.5 },
-  { id: "O2v_xg4qsuw", t: "HELLO HELLO", a: "BETON.HOFI x Hundred Sins", b: 83, k: 2 },
-  { id: "IQeRwaQ-iWI", t: "SZALAD EL", a: "BETON.HOFI x Beatrick x millair", b: 93.2, k: 7 },
-  { id: "fwEBLNDOd-8", t: "POWERBANK", a: "BETON.HOFI", e: 161, b: 77.5 },
-  { id: "Igw_SMzyaTM", t: "PLASZTIK POHARAK", a: "BETON.HOFI", b: 134 },
-  { id: "oXDsYLXIcnI", t: "EMELEM A TÉTET", a: "ANUBII$ x BETON.HOFI x Co Lee", b: 97 },
-  { id: "7w778h9G5jA", t: "Iceberg", a: "Beatrick x Co Lee", b: 80 },
-  { id: "BXisvR_TCEs", t: "Mióta elhagytál", a: "BSW", b: 90, k: 7 },
-  { id: "2lKYJHInW_w", t: "Lidokain", a: "BSW feat. ByeAlex", b: 100 },
-  { id: "-CghMLtaL5E", t: "Tokio", a: "Dzsúdló feat. gyuris", b: 75, k: 4 },
-  { id: "o0TpKphrRuA", t: "Várnék", a: "Dzsúdló ft. Azahriah", e: 188, b: 101.3, k: 7 },
-  { id: "b0UEgeWaLC8", t: "STRESSZ", a: "Dzsúdló", e: 169, b: 134, k: 5 },
-  { id: "PZUG7JEbQNU", t: "KARÁCSONYI DAL", a: "DESH x Young Fly x Azahriah", e: 210, b: 74.5, k: 0 },
-  { id: "5Yduf0wv-x0", t: "EGY ÉJSZAKA", a: "DESH", b: 101, k: 8 },
-  { id: "5Lx7ebDuwMY", t: "BAKPAKK", a: "DESH x Young Fly x Azahriah", b: 105, k: 8 },
-  { id: "gKyfx0mwQ9g", t: "HISTÓRIA", a: "DESH feat. L.L. Junior", b: 100 },
-  { id: "WdWokgePEs8", t: "TALPRA CIGÁNYOK", a: "DESH", e: 147, b: 94 },
-  { id: "qTMLQIRMn4o", t: "STRAWBERRY", a: "DESH", b: 90, k: 8 },
-  { id: "NT1wMengxQc", t: "KUKÁSAUTÓ", a: "DESH", b: 86, k: 10 },
-  { id: "leTbbfjMyD4", t: "DRILL", a: "DESH", e: 182, b: 71, k: 6 },
-  { id: "iCUXC81xCxY", t: "LEVÉL", a: "DESH", e: 158, b: 95, k: 4 },
-  { id: "AnqYO0TCSG8", t: "APÁLY", a: "DESH", e: 131, b: 92, k: 2 },
-  { id: "A7GboIx2bAk", t: "HARAMIA", a: "DESH", b: 88, k: 4 },
-  { id: "RKFZfwC-Cxk", t: "ICE SPICE", a: "DESH", b: 107, k: 0 },
-  { id: "_8x21zThSXQ", t: "ELALUDNI", a: "DESH", e: 151, b: 90, k: 1 },
-  { id: "ZQNPPrQ5eBk", t: "PAPA", a: "Azahriah x DESH", b: 104, k: 0 },
-  { id: "QORHdE1y_nA", t: "RÉT", a: "Azahriah x DESH", b: 82, k: 0 },
-  { id: "2IHuEMWJMZ4", t: "miafasz", a: "Azahriah x DESH", e: 194, b: 116.8, k: 6 },
-  { id: "m901bM0wHMY", t: "utema", a: "Azahriah", e: 237, b: 107.1, k: 9 },
-  { id: "hw3N0m45nM4", t: "delfincity", a: "Azahriah", b: 104, k: 4 },
-  { id: "loR9Y-c0C8U", t: "cipoe", a: "Azahriah", b: 137.9, k: 2 },
-  { id: "QYKa_lw9M5w", t: "bunker", a: "Azahriah", b: 122, k: 1 },
-  { id: "OC8C4BsnizU", t: "vemzavr!", a: "Azahriah ft. Young Fly", b: 72.5, k: 4 },
-  { id: "4LSF7iTiXrI", t: "TITANIK", a: "Azahriah x GHO$TY", e: 164, b: 134 },
-  { id: "QnmISKNI73A", t: "Don’t Turn The Bass Down", a: "L’Entourloop & Azahriah", e: 203, b: 80, k: 9 },
-  { id: "BLhZUTO3wJE", t: "Dada", a: "Manuel x Azahriah", e: 221, b: 124.9, k: 0 },
-  { id: "7Ju4V4xPXSs", t: "ZHA MAJ DUR", a: "L.L. Junior x Azahriah feat. Farkas Pisti", e: 221, b: 105 },
-  { id: "spJV3K4v90A", t: "Lonely", a: "Hundred Sins, Azahriah" },
+  { id: "RT00oAdUmYc", t: "MOKKA", a: "DESH x Young Fly", e: 164, b: 120, k: 7, n: 6, v: 8.1, o: 158.8 },
+  { id: "KHlWdiZKrBY", t: "HONEYMOON", a: "DESH, Young Fly", b: 113.9, k: 1, n: 6, v: 8.4, o: 130.5 },
+  { id: "SHTqyvPB78E", t: "RAMPAPAPAM", a: "DESH, Azahriah, Young Fly, Lord Panamo", e: 190, b: 93, k: 0, n: 4, v: 10.2, o: 185.1 },
+  { id: "OuMq5pSVVwU", t: "3korty", a: "Azahriah", b: 103, k: 9, n: 4, v: 19.1, o: 166.4 },
+  { id: "7OYsYScnArI", t: "four moods", a: "Azahriah", b: 136, k: 2, n: 4, v: 18.9, o: 183.4 },
+  { id: "L99hpL5rLrs", t: "introvertált dal", a: "Azahriah", e: 170, v: 8.5, o: 167.4 },
+  { id: "OOvNkoO-xDE", t: "gát", a: "Azahriah", b: 104, n: 3, v: 20.2, o: 180, x: 147.7 },
+  { id: "Mfy0OweIo3w", t: "mind1", a: "Azahriah x Desh", b: 103.9, k: 3, n: 2, v: 17.1, o: 166.1 },
+  { id: "GyS1CLUUp8A", t: "MÉREG", a: "TIAH x Giaj x T. Danny", b: 102, k: 0, n: 6, v: 0.8, o: 219 },
+  { id: "gKWSZeSBZQQ", t: "KARMA", a: "TIAH x Essemm", e: 188, b: 101, k: 4, n: 4, v: 9.5, o: 182 },
+  { id: "fBjqNQhlDAQ", t: "LEPEREG", a: "TIAH", b: 102, k: 0, n: 5, v: 1.2, o: 133.2 },
+  { id: "C5n9erzao7M", t: "POFÁTLAN", a: "TIAH", e: 183, b: 95.3, k: 9, n: 5, v: 12.9, o: 174.3 },
+  { id: "DkGLa12Wflo", t: "GYÚRJÁ RÁ", a: "Tirpa feat. TIAH", e: 185, b: 92.5, n: 4, v: 10, o: 176.2 },
+  { id: "O2v_xg4qsuw", t: "HELLO HELLO", a: "BETON.HOFI x Hundred Sins", b: 83, k: 2, n: 4 },
+  { id: "IQeRwaQ-iWI", t: "SZALAD EL", a: "BETON.HOFI x Beatrick x millair", b: 93.2, k: 7, n: 2 },
+  { id: "fwEBLNDOd-8", t: "POWERBANK", a: "BETON.HOFI", e: 161, b: 77.5, n: 5, v: 0, o: 154.7 },
+  { id: "Igw_SMzyaTM", t: "PLASZTIK POHARAK", a: "BETON.HOFI", b: 134, n: 5 },
+  { id: "oXDsYLXIcnI", t: "EMELEM A TÉTET", a: "ANUBII$ x BETON.HOFI x Co Lee", b: 97, n: 6 },
+  { id: "7w778h9G5jA", t: "Iceberg", a: "Beatrick x Co Lee", b: 80, n: 0, v: 11, o: 158.1, x: 133.2 },
+  { id: "BXisvR_TCEs", t: "Mióta elhagytál", a: "BSW", b: 90, k: 7, n: 4, v: 5.6, o: 187.2 },
+  { id: "2lKYJHInW_w", t: "Lidokain", a: "BSW feat. ByeAlex", b: 100, n: 4, v: 9.5, o: 171.6 },
+  { id: "-CghMLtaL5E", t: "Tokio", a: "Dzsúdló feat. gyuris", b: 75, k: 4, n: 9, v: 1.5, o: 187 },
+  { id: "o0TpKphrRuA", t: "Várnék", a: "Dzsúdló ft. Azahriah", e: 188, b: 101.3, k: 7, n: 7, v: 15.8, o: 171.9, x: 148.6 },
+  { id: "b0UEgeWaLC8", t: "STRESSZ", a: "Dzsúdló", e: 169, b: 134, k: 5, n: 6, v: 6.8, o: 157.4 },
+  { id: "PZUG7JEbQNU", t: "KARÁCSONYI DAL", a: "DESH x Young Fly x Azahriah", e: 210, b: 74.5, k: 0, n: 6, v: 13.2, o: 197.6 },
+  { id: "5Yduf0wv-x0", t: "EGY ÉJSZAKA", a: "DESH", b: 101, k: 8, n: 4, v: 9.5, o: 104.5 },
+  { id: "5Lx7ebDuwMY", t: "BAKPAKK", a: "DESH x Young Fly x Azahriah", b: 105, k: 8, n: 6, v: 8.8, o: 164.3 },
+  { id: "gKyfx0mwQ9g", t: "HISTÓRIA", a: "DESH feat. L.L. Junior", b: 100, n: 6, v: 19.5, o: 134.3, x: 96.6 },
+  { id: "WdWokgePEs8", t: "TALPRA CIGÁNYOK", a: "DESH", e: 147, b: 94, n: 5, v: 21.3, o: 143.5 },
+  { id: "qTMLQIRMn4o", t: "STRAWBERRY", a: "DESH", b: 90, k: 8, n: 5, v: 10.7, o: 142.4 },
+  { id: "NT1wMengxQc", t: "KUKÁSAUTÓ", a: "DESH", b: 86, k: 10, n: 1, v: 3.2, o: 180.3 },
+  { id: "leTbbfjMyD4", t: "DRILL", a: "DESH", e: 182, b: 71, k: 6, n: 6, v: 13.5, o: 179.3 },
+  { id: "iCUXC81xCxY", t: "LEVÉL", a: "DESH", e: 158, b: 95, k: 4, n: 4, v: 10.5, o: 152.6 },
+  { id: "AnqYO0TCSG8", t: "APÁLY", a: "DESH", e: 131, b: 92, k: 2, n: 2, v: 11, o: 116.3 },
+  { id: "A7GboIx2bAk", t: "HARAMIA", a: "DESH", b: 88, k: 4, n: 2, v: 22.2, o: 120.4 },
+  { id: "RKFZfwC-Cxk", t: "ICE SPICE", a: "DESH", b: 107, k: 0, n: 6, v: 17.4, o: 107.3 },
+  { id: "_8x21zThSXQ", t: "ELALUDNI", a: "DESH", e: 151, b: 90, k: 1, n: 3, v: 1.1, o: 148.4 },
+  { id: "ZQNPPrQ5eBk", t: "PAPA", a: "Azahriah x DESH", b: 104, k: 0, n: 6, v: 0.4, o: 132.8 },
+  { id: "QORHdE1y_nA", t: "RÉT", a: "Azahriah x DESH", b: 82, k: 0, n: 2, v: 10.6, o: 163.4 },
+  { id: "2IHuEMWJMZ4", t: "miafasz", a: "Azahriah x DESH", e: 194, b: 116.8, k: 6, n: 3, v: 10.5, o: 187.9, x: 159.1 },
+  { id: "m901bM0wHMY", t: "utema", a: "Azahriah", e: 237, b: 107.1, k: 9, n: 4, v: 21.3, o: 225.1 },
+  { id: "hw3N0m45nM4", t: "delfincity", a: "Azahriah", b: 104, k: 4, n: 2, v: 21.1, o: 149.1 },
+  { id: "loR9Y-c0C8U", t: "cipoe", a: "Azahriah", b: 137.9, k: 2, n: 6, v: 3.4, o: 178.8 },
+  { id: "QYKa_lw9M5w", t: "bunker", a: "Azahriah", b: 122, k: 1, n: 3 },
+  { id: "OC8C4BsnizU", t: "vemzavr!", a: "Azahriah ft. Young Fly", b: 72.5, k: 4, n: 4 },
+  { id: "4LSF7iTiXrI", t: "TITANIK", a: "Azahriah x GHO$TY", e: 164, b: 134, n: 7, v: 13.9, o: 163 },
+  { id: "QnmISKNI73A", t: "Don’t Turn The Bass Down", a: "L’Entourloop & Azahriah", e: 203, b: 80, k: 9, n: 2, v: 22.7, o: 197.6 },
+  { id: "BLhZUTO3wJE", t: "Dada", a: "Manuel x Azahriah", e: 221, b: 124.9, k: 0, n: 5, v: 7.3, o: 200.8, x: 185.2 },
+  { id: "7Ju4V4xPXSs", t: "ZHA MAJ DUR", a: "L.L. Junior x Azahriah feat. Farkas Pisti", e: 221, b: 105, n: 7, v: 9.8, o: 218.6 },
+  { id: "spJV3K4v90A", t: "Lonely", a: "Hundred Sins, Azahriah", v: 3.7, o: 180.1 },
   { id: "YJE_jUUDC3o", t: "Mindent Megbocsájt", a: "Hundred Sins, Azahriah" },
-  { id: "Cicm-sN9Db8", t: "OYE", a: "Hundred Sins, Azahriah", b: 114.9, k: 0 },
-  { id: "1NF8S57RIjw", t: "Ne Gyere Át", a: "Young Fly", b: 118.1, k: 2 },
-  { id: "K-8TMw_m_aY", t: "Viszlát", a: "Berta’Lami x Young Fly", b: 82, k: 0 },
-  { id: "WZOfF9Hz6_w", t: "Délibáb", a: "Young Fly x M Ricch", e: 201, b: 105, k: 0 },
-  { id: "K5uizdcoj5w", t: "24 Karát", a: "Young Fly x DESH", e: 129 },
-  { id: "5W0PC1EpoK0", t: "PAKISZTÁNI/POPO", a: "DESH, Young Fly", b: 100, k: 0 },
-  { id: "XdvsSggzysw", t: "Hosszú út", a: "Manuel feat. Young Fly", b: 118.1, k: 0 },
-  { id: "6NDkgqutzaI", t: "Red flag", a: "BSW, Young Fly", b: 85, k: 11 },
-  { id: "U4XlChpKckg", t: "NO WOMAN NO CRY", a: "T. Danny, Young Fly", b: 98, k: 11 },
-  { id: "koO_fbo_pag", t: "MIRE SZÁMÍTOTTÁL", a: "BETON.HOFI x Hundred Sins", b: 139.9, k: 0 },
-  { id: "JCow8cP4h78", t: "BAGIRA", a: "BETON.HOFI, Hundred Sins", b: 86.1, k: 1 },
-  { id: "laEhRvMIaL8", t: "ANGYALOK", a: "BETON.HOFI", e: 212, b: 110, k: 3 },
-  { id: "uMoX2zcfS8Q", t: "PANASONIC", a: "BETON.HOFI", b: 139.9, k: 9 },
-  { id: "HfInsOhx_ss", t: "PONT JÓ", a: "BETON.HOFI x ANUBII$", b: 89.9, k: 9 },
-  { id: "PIi0NCqnLjc", t: "BETON.HOF1", a: "BETON.HOFI", e: 163, b: 84 },
-  { id: "a_wgcIKAZ-I", t: "MEGGYFÁN", a: "BETON.HOFI" },
-  { id: "vDTa9evuzY4", t: "Nefelejcs / Rácsok", a: "Àbáse, BETON.HOFI", b: 78, k: 8 },
-  { id: "vU1NVfTurSE", t: "BE VAGYOK ZÁRVA", a: "BETON.HOFI", e: 132, b: 92 },
-  { id: "-4MzYNiDH50", t: "TÜKÖRTEREM", a: "BETON.HOFI x ANUBII$", b: 100, k: 4 },
-  { id: "P9qI-2zmn90", t: "NESZTEK!", a: "Irie Maffia feat. BETON.HOFI", e: 128 },
-  { id: "jpQ72G4-c0s", t: "POKOL", a: "BETON.HOFI", b: 83, k: 3 },
-  { id: "oBtbsCRnCf0", t: "DAY 0", a: "BETON.HOFI x ANUBII$", b: 130, k: 0 },
-  { id: "Giijw6ZKoeQ", t: "KÖZEL-KILÉT-EURÓPA", a: "BETON.HOFI", b: 131 },
-  { id: "_PhHVe9vdjg", t: "PESTI ISTENEK", a: "BETON.HOFI", b: 90 },
-  { id: "UZSHKEAUTdg", t: "ÁRVAHOUSE", a: "BETON.HOFI", e: 218, b: 77, k: 9 },
-  { id: "QoIJc5xQ6fk", t: "POWERBANK 2", a: "BETON.HOFI", b: 77.5 },
-  { id: "EMY3D53XUuI", t: "HARD RESET", a: "BETON.HOFI, Hundred Sins", b: 130.1, k: 0 },
-  { id: "IQ1Idul9H4M", t: "kamera", a: "Dzsúdló", b: 97 },
-  { id: "ZqGLoqFoRKI", t: "civil", a: "Dzsúdló", b: 130, k: 9 },
-  { id: "FbO611NEU2U", t: "VRUMM", a: "Dzsúdló", b: 139.9, k: 9 },
-  { id: "XBFCmJbiv_Q", t: "egyszerű", a: "Dzsúdló", b: 133, k: 9 },
-  { id: "W7KYjXMc5UY", t: "SPANOM", a: "Dzsúdló", b: 88, k: 9 },
-  { id: "HarFaDxCoxE", t: "LEJ", a: "Dzsúdló ft. Lil Frakk", b: 75, k: 8 },
-  { id: "vz6y3DDBTXA", t: "díva", a: "Dzsúdló ft. DESH" },
-  { id: "w80DUBghG64", t: "Virágok", a: "Dzsúdló", b: 85, k: 4 },
-  { id: "DY2fEncydxg", t: "Ha eddig nem kellettem", a: "Dzsúdló", b: 110, k: 1 },
-  { id: "ORwaByp7VqE", t: "lánc", a: "Dzsúdló", b: 82, k: 7 },
-  { id: "-tg3bztSeXc", t: "reflex", a: "Dzsúdló feat. Only U", b: 90, k: 2 },
-  { id: "nT6IHsCvhF0", t: "HISZTI", a: "Dzsúdló", b: 130, k: 4 },
-  { id: "2EHZKyo2teI", t: "SÖTÉT", a: "Dzsúdló", b: 130, k: 9 },
-  { id: "GsN5BnDCCHQ", t: "KERINGŐ", a: "Dzsúdló", b: 82.5, k: 4 },
-  { id: "E6DFgA6vTwg", t: "UNOM", a: "Dzsúdló", b: 141.1, k: 8 },
-  { id: "woJXHpus3Q8", t: "Ha meghalok", a: "Dzsúdló", b: 100, k: 0 },
-  { id: "wpkAEwFRuq4", t: "Miért ne?", a: "Dzsúdló", b: 85, k: 4 },
-  { id: "U9Mxffmtg68", t: "SPRINT", a: "Dzsúdló", b: 135.1, k: 8 },
-  { id: "cUwIHDNfhrE", t: "Klitorisz", a: "VINI", b: 116.1 },
-  { id: "jdmEFpcTfTQ", t: "DEKI", a: "VINI x Mollywood", b: 134.2, k: 4 },
-  { id: "iSTBzhXA_iw", t: "JÓZANOK", a: "VINI x Marics Peti", b: 98 },
-  { id: "cumA09jxPRg", t: "BOTRÁNY", a: "VINI", b: 90, k: 4 },
-  { id: "WnNc_IQWjkc", t: "Rodalinda", a: "VINI feat. Bruno", b: 119 },
-  { id: "sFpXS9H9020", t: "8", a: "T. Danny feat. VINI" },
-  { id: "YvunsHXwtuI", t: "WAKE N BAKE", a: "VINI x KKevin", b: 91.9, k: 9 },
-  { id: "OqnCR296kpY", t: "EX N GO", a: "VINI x SOFI", b: 100, k: 9 },
-  { id: "HRDKiN10W7c", t: "SHAKE DAT", a: "VINI x Belano", b: 94, k: 9 },
+  { id: "Cicm-sN9Db8", t: "OYE", a: "Hundred Sins, Azahriah", b: 114.9, k: 0, n: 4, v: 17.8, o: 154.8 },
+  { id: "1NF8S57RIjw", t: "Ne Gyere Át", a: "Young Fly", b: 118.1, k: 2, n: 7, v: 7.8, o: 195.1 },
+  { id: "K-8TMw_m_aY", t: "Viszlát", a: "Berta’Lami x Young Fly", b: 82, k: 0, n: 3, v: 12.5, o: 143.6 },
+  { id: "WZOfF9Hz6_w", t: "Délibáb", a: "Young Fly x M Ricch", e: 201, b: 105, k: 0, n: 3, v: 4.8, o: 191.1 },
+  { id: "K5uizdcoj5w", t: "24 Karát", a: "Young Fly x DESH", e: 129, v: 7.3, o: 122.9 },
+  { id: "5W0PC1EpoK0", t: "PAKISZTÁNI/POPO", a: "DESH, Young Fly", b: 100, k: 0, n: 5, v: 0, o: 158.7 },
+  { id: "XdvsSggzysw", t: "Hosszú út", a: "Manuel feat. Young Fly", b: 118.1, k: 0, n: 7, v: 7.5, o: 156.2 },
+  { id: "6NDkgqutzaI", t: "Red flag", a: "BSW, Young Fly", b: 85, k: 11, n: 1, v: 11.1, o: 143.2 },
+  { id: "U4XlChpKckg", t: "NO WOMAN NO CRY", a: "T. Danny, Young Fly", b: 98, k: 11, n: 4, v: 8.5, o: 150.2 },
+  { id: "koO_fbo_pag", t: "MIRE SZÁMÍTOTTÁL", a: "BETON.HOFI x Hundred Sins", b: 139.9, k: 0, n: 5, v: 26.7, o: 129.2 },
+  { id: "JCow8cP4h78", t: "BAGIRA", a: "BETON.HOFI, Hundred Sins", b: 86.1, k: 1, n: 2, v: 10.8, o: 122.1 },
+  { id: "laEhRvMIaL8", t: "ANGYALOK", a: "BETON.HOFI", e: 212, b: 110, k: 3, n: 5, v: 10.9, o: 205.8 },
+  { id: "uMoX2zcfS8Q", t: "PANASONIC", a: "BETON.HOFI", b: 139.9, k: 9, n: 7, v: 13.3, o: 168 },
+  { id: "HfInsOhx_ss", t: "PONT JÓ", a: "BETON.HOFI x ANUBII$", b: 89.9, k: 9, n: 2, v: 10.3, o: 133 },
+  { id: "PIi0NCqnLjc", t: "BETON.HOF1", a: "BETON.HOFI", e: 163, b: 84, n: 3, v: 5.5, o: 131.8 },
+  { id: "a_wgcIKAZ-I", t: "MEGGYFÁN", a: "BETON.HOFI", v: 0.4, o: 122.6 },
+  { id: "vDTa9evuzY4", t: "Nefelejcs / Rácsok", a: "Àbáse, BETON.HOFI", b: 78, k: 8, n: 5 },
+  { id: "vU1NVfTurSE", t: "BE VAGYOK ZÁRVA", a: "BETON.HOFI", e: 132, b: 92, n: 4, v: 5.1, o: 130.7 },
+  { id: "-4MzYNiDH50", t: "TÜKÖRTEREM", a: "BETON.HOFI x ANUBII$", b: 100, k: 4, n: 2, v: 18.4, o: 171.8 },
+  { id: "P9qI-2zmn90", t: "NESZTEK!", a: "Irie Maffia feat. BETON.HOFI", e: 128, v: 0.1, o: 123 },
+  { id: "jpQ72G4-c0s", t: "POKOL", a: "BETON.HOFI", b: 83, k: 3, n: 3, v: 6.8, o: 183 },
+  { id: "oBtbsCRnCf0", t: "DAY 0", a: "BETON.HOFI x ANUBII$", b: 130, k: 0, n: 3, v: 25.8, o: 175.8 },
+  { id: "Giijw6ZKoeQ", t: "KÖZEL-KILÉT-EURÓPA", a: "BETON.HOFI", b: 131, n: 5 },
+  { id: "_PhHVe9vdjg", t: "PESTI ISTENEK", a: "BETON.HOFI", b: 90, n: 3 },
+  { id: "UZSHKEAUTdg", t: "ÁRVAHOUSE", a: "BETON.HOFI", e: 218, b: 77, k: 9, n: 4, v: 22.1, o: 212.1 },
+  { id: "QoIJc5xQ6fk", t: "POWERBANK 2", a: "BETON.HOFI", b: 77.5, n: 5 },
+  { id: "EMY3D53XUuI", t: "HARD RESET", a: "BETON.HOFI, Hundred Sins", b: 130.1, k: 0, n: 4, v: 29.3, o: 177 },
+  { id: "IQ1Idul9H4M", t: "kamera", a: "Dzsúdló", b: 97, n: 4 },
+  { id: "ZqGLoqFoRKI", t: "civil", a: "Dzsúdló", b: 130, k: 9, n: 5, v: 13.3, o: 182 },
+  { id: "FbO611NEU2U", t: "VRUMM", a: "Dzsúdló", b: 139.9, k: 9, n: 7, v: 5.1, o: 149.1 },
+  { id: "XBFCmJbiv_Q", t: "egyszerű", a: "Dzsúdló", b: 133, k: 9, n: 7, v: 7.5, o: 167.1 },
+  { id: "W7KYjXMc5UY", t: "SPANOM", a: "Dzsúdló", b: 88, k: 9, n: 4, v: 10.2, o: 206.4 },
+  { id: "HarFaDxCoxE", t: "LEJ", a: "Dzsúdló ft. Lil Frakk", b: 75, k: 8, n: 6, v: 12.7, o: 153.3 },
+  { id: "vz6y3DDBTXA", t: "díva", a: "Dzsúdló ft. DESH", v: 12.1, o: 133.5 },
+  { id: "w80DUBghG64", t: "Virágok", a: "Dzsúdló", b: 85, k: 4, n: 2 },
+  { id: "DY2fEncydxg", t: "Ha eddig nem kellettem", a: "Dzsúdló", b: 110, k: 1, n: 5, v: 0, o: 214.7 },
+  { id: "ORwaByp7VqE", t: "lánc", a: "Dzsúdló", b: 82, k: 7, n: 4, v: 10, o: 148.3 },
+  { id: "-tg3bztSeXc", t: "reflex", a: "Dzsúdló feat. Only U", b: 90, k: 2, n: 3 },
+  { id: "nT6IHsCvhF0", t: "HISZTI", a: "Dzsúdló", b: 130, k: 4, n: 7, v: 0, o: 146.7 },
+  { id: "2EHZKyo2teI", t: "SÖTÉT", a: "Dzsúdló", b: 130, k: 9, n: 7, v: 14, o: 132.7 },
+  { id: "GsN5BnDCCHQ", t: "KERINGŐ", a: "Dzsúdló", b: 82.5, k: 4, n: 1, v: 11.9, o: 189.2 },
+  { id: "E6DFgA6vTwg", t: "UNOM", a: "Dzsúdló", b: 141.1, k: 8, n: 7, v: 5.9, o: 157.3 },
+  { id: "woJXHpus3Q8", t: "Ha meghalok", a: "Dzsúdló", b: 100, k: 0, n: 5 },
+  { id: "wpkAEwFRuq4", t: "Miért ne?", a: "Dzsúdló", b: 85, k: 4, n: 5 },
+  { id: "U9Mxffmtg68", t: "SPRINT", a: "Dzsúdló", b: 135.1, k: 8, n: 7, v: 6.6, o: 127.8 },
+  { id: "cUwIHDNfhrE", t: "Klitorisz", a: "VINI", b: 116.1, n: 7, v: 3.1, o: 136.7 },
+  { id: "jdmEFpcTfTQ", t: "DEKI", a: "VINI x Mollywood", b: 134.2, k: 4, n: 8, v: 15, o: 137.3 },
+  { id: "iSTBzhXA_iw", t: "JÓZANOK", a: "VINI x Marics Peti", b: 98, n: 7 },
+  { id: "cumA09jxPRg", t: "BOTRÁNY", a: "VINI", b: 90, k: 4, n: 6, v: 4.9, o: 133 },
+  { id: "WnNc_IQWjkc", t: "Rodalinda", a: "VINI feat. Bruno", b: 119, n: 6 },
+  { id: "sFpXS9H9020", t: "8", a: "T. Danny feat. VINI", v: 14.7, o: 140.2 },
+  { id: "YvunsHXwtuI", t: "WAKE N BAKE", a: "VINI x KKevin", b: 91.9, k: 9, n: 5, v: 0, o: 125.6 },
+  { id: "OqnCR296kpY", t: "EX N GO", a: "VINI x SOFI", b: 100, k: 9, n: 7, v: 9.1, o: 135.1, x: 120 },
+  { id: "HRDKiN10W7c", t: "SHAKE DAT", a: "VINI x Belano", b: 94, k: 9, n: 6, v: 14.9, o: 157 },
   { id: "vNlYT9-U7c0", t: "TRÉFA / SHAKE DAT2", a: "Belano x VINI" },
-  { id: "JXmFw-w2mPs", t: "BLACKJACK", a: "VINI x Burai", b: 100, k: 0 },
-  { id: "2HnnPrPEJ0Q", t: "9 Üveg Bor", a: "VINI x Marics Peti", b: 105.4 },
-  { id: "qlTkU5V79bA", t: "EXPRESSZ", a: "VINI x Curtis", b: 97, k: 9 },
-  { id: "VaHaYNMOyrs", t: "Budai Gettó", a: "VINI x VZS x Tirpa x Burai", b: 102, k: 9 },
-  { id: "a_ccxZ9u45w", t: "Kár Értünk", a: "VINI x SOFI", b: 100, k: 7 },
+  { id: "JXmFw-w2mPs", t: "BLACKJACK", a: "VINI x Burai", b: 100, k: 0, n: 5, v: 14.7, o: 110.6 },
+  { id: "2HnnPrPEJ0Q", t: "9 Üveg Bor", a: "VINI x Marics Peti", b: 105.4, n: 3 },
+  { id: "qlTkU5V79bA", t: "EXPRESSZ", a: "VINI x Curtis", b: 97, k: 9, n: 6 },
+  { id: "VaHaYNMOyrs", t: "Budai Gettó", a: "VINI x VZS x Tirpa x Burai", b: 102, k: 9, n: 3, v: 3.7, o: 175.2 },
+  { id: "a_ccxZ9u45w", t: "Kár Értünk", a: "VINI x SOFI", b: 100, k: 7, n: 2 },
   { id: "C006cSDB2BI", t: "Jelen", a: "VINI" },
   { id: "8X4JLf4M-_0", t: "Hát Persze", a: "VINI x Gianluca" },
-  { id: "IBrCtg_hwek", t: "Akarok pénzt", a: "BSW", b: 101.9, k: 4 },
+  { id: "IBrCtg_hwek", t: "Akarok pénzt", a: "BSW", b: 101.9, k: 4, n: 2, v: 0.4, o: 127.9, x: 115 },
   { id: "8VaeayJd3Qc", t: "Rollercoaster", a: "BSW feat. Marics Peti" },
-  { id: "zt3cPI1NMMU", t: "Hajnali 2", a: "BSW x APU", b: 80, k: 2 },
-  { id: "Iez30pNA-jM", t: "Boldogtalanság", a: "BSW", b: 86, k: 9 },
-  { id: "EKY-12Y8Y2Y", t: "Gate closed", a: "BSW", b: 138.9 },
-  { id: "FDUe9BP_KRI", t: "Passport", a: "BSW", b: 109, k: 0 },
-  { id: "eowi9-s0aEE", t: "BULLSHIT", a: "Belano x BSW", b: 95 },
+  { id: "zt3cPI1NMMU", t: "Hajnali 2", a: "BSW x APU", b: 80, k: 2, n: 2, v: 0.1, o: 171.8 },
+  { id: "Iez30pNA-jM", t: "Boldogtalanság", a: "BSW", b: 86, k: 9, n: 4 },
+  { id: "EKY-12Y8Y2Y", t: "Gate closed", a: "BSW", b: 138.9, n: 6, v: 4.9, o: 149.7 },
+  { id: "FDUe9BP_KRI", t: "Passport", a: "BSW", b: 109, k: 0, n: 6, v: 2.4, o: 143.3 },
+  { id: "eowi9-s0aEE", t: "BULLSHIT", a: "Belano x BSW", b: 95, n: 4, v: 7.6, o: 114.7 },
   { id: "zSISvlwYweI", t: "$oha nem elég", a: "BSW" },
-  { id: "W5j89pdFG98", t: "HELLO", a: "BSW", e: 164, b: 91, k: 1 },
-  { id: "D3S72ckcs08", t: "Very big", a: "BSW", b: 92.7 },
-  { id: "nr42IDeK13w", t: "Cold", a: "BSW", b: 96, k: 7 },
-  { id: "L3MfaRrZNnc", t: "Megtanítalak élni", a: "BSW", b: 95.5 },
-  { id: "zgtBk2IOOrA", t: "YAAY", a: "BSW", b: 130, k: 8 },
+  { id: "W5j89pdFG98", t: "HELLO", a: "BSW", e: 164, b: 91, k: 1, n: 2, v: 0, o: 157.4 },
+  { id: "D3S72ckcs08", t: "Very big", a: "BSW", b: 92.7, n: 5, v: 13.6, o: 138.1 },
+  { id: "nr42IDeK13w", t: "Cold", a: "BSW", b: 96, k: 7, n: 4, v: 9.6, o: 129.6 },
+  { id: "L3MfaRrZNnc", t: "Megtanítalak élni", a: "BSW", b: 95.5, n: 4, v: 2.3, o: 158.7 },
+  { id: "zgtBk2IOOrA", t: "YAAY", a: "BSW", b: 130, k: 8, n: 5, v: 12.5, o: 193.7 },
   { id: "EjMerArbOOA", t: "SUKÁR BABY", a: "Bricklake x BSW" },
-  { id: "tMUVCA_A_z8", t: "Minden éjjel", a: "BSW", b: 100, k: 4 },
-  { id: "WTCyN1COM40", t: "GUCCI", a: "BSW", b: 137.8, k: 2 },
-  { id: "yEyPiy_pBeA", t: "Még mindig", a: "BSW", e: 188, b: 85, k: 6 },
-  { id: "xxYb4ZuUy8g", t: "MOKAMBO GANG", a: "BSW km. T. Danny, Lmen Prala", e: 231 },
-  { id: "aftaU2mpwfc", t: "Tíz Lány", a: "T. Danny feat. Bruno", b: 137.9 },
-  { id: "VwuKKo7zTYg", t: "Analóg fotó", a: "Glazzard feat. T. Danny", b: 122, k: 8 },
-  { id: "XkpCLIswnrw", t: "DÉRYNÉ", a: "T. Danny", b: 114.9, k: 11 },
-  { id: "1DXabP2alKA", t: "Még Egyszer", a: "T. Danny", b: 80, k: 0 },
-  { id: "JU7btMYmm24", t: "Megmondtam", a: "T. Danny", e: 197, b: 139.9, k: 1 },
-  { id: "vbshGyyxMuE", t: "Rendben Lesz", a: "T. Danny feat. Follow The Flow", b: 90, k: 0 },
-  { id: "3y-DklE1ink", t: "NEM ÉRI MEG", a: "KKevin x T. Danny", b: 70.5, k: 9 },
-  { id: "RdENfZlo-_o", t: "ROCKSTAR", a: "T. Danny", b: 80.5 },
-  { id: "iQIhqBomoXE", t: "xXx", a: "T. Danny", e: 230, b: 94.9, k: 1 },
-  { id: "qflpOu5SyEk", t: "Van Valami", a: "T. Danny feat. RZMVS", b: 89, k: 0 },
-  { id: "HAhc46jwMX4", t: "FUEGO", a: "Marics Peti feat. T. Danny", b: 103, k: 3 },
-  { id: "61NkGDi6wEw", t: "BOSSZÚVÁGY", a: "T. Danny", b: 85 },
-  { id: "B8wL1GIDcm4", t: "PLETYKA", a: "T. Danny", b: 82 },
-  { id: "rm1IOHnz5d8", t: "FÉLEK", a: "T. Danny", e: 172, b: 123, k: 3 },
-  { id: "omJMDdu0D-E", t: "VISZLÁT", a: "T. Danny", b: 90, k: 0 },
-  { id: "owNGVYto9nY", t: "HAHÓ", a: "T. Danny feat. KKevin", b: 90 },
-  { id: "-3AO6tjemSY", t: "JÓÉJSZAKÁT", a: "T. Danny feat. KKevin", b: 139.9 },
-  { id: "iliQPIJaxmA", t: "ALL NIGHT", a: "VALMAR feat. Bruno, T. Danny, KKevin", e: 145, b: 90, k: 0 },
-  { id: "g-12jN7pj1Y", t: "UGYANÚGY", a: "VALMAR", b: 82.5, k: 3 },
-  { id: "OMY6U4FY4hg", t: "Éget a nap", a: "VALMAR x Manuel", e: 151, b: 115 },
-  { id: "C7sELN0YxNQ", t: "BRAZIL FÁNK", a: "VALMAR ft. Bruno, KKevin", b: 132.1, k: 9 },
+  { id: "tMUVCA_A_z8", t: "Minden éjjel", a: "BSW", b: 100, k: 4, n: 2, v: 2.5, o: 193.3 },
+  { id: "WTCyN1COM40", t: "GUCCI", a: "BSW", b: 137.8, k: 2, n: 3, v: 15.5, o: 194.6 },
+  { id: "yEyPiy_pBeA", t: "Még mindig", a: "BSW", e: 188, b: 85, k: 6, n: 1, v: 1.7, o: 183.4 },
+  { id: "xxYb4ZuUy8g", t: "MOKAMBO GANG", a: "BSW km. T. Danny, Lmen Prala", e: 231, v: 3.6, o: 224.2 },
+  { id: "aftaU2mpwfc", t: "Tíz Lány", a: "T. Danny feat. Bruno", b: 137.9, n: 7, v: 6.8, o: 166 },
+  { id: "VwuKKo7zTYg", t: "Analóg fotó", a: "Glazzard feat. T. Danny", b: 122, k: 8, n: 4 },
+  { id: "XkpCLIswnrw", t: "DÉRYNÉ", a: "T. Danny", b: 114.9, k: 11, n: 3 },
+  { id: "1DXabP2alKA", t: "Még Egyszer", a: "T. Danny", b: 80, k: 0, n: 2, v: 11, o: 152.1, x: 118.7 },
+  { id: "JU7btMYmm24", t: "Megmondtam", a: "T. Danny", e: 197, b: 139.9, k: 1, n: 6, v: 14.2, o: 166 },
+  { id: "vbshGyyxMuE", t: "Rendben Lesz", a: "T. Danny feat. Follow The Flow", b: 90, k: 0, n: 4, v: 4.1, o: 144.9 },
+  { id: "3y-DklE1ink", t: "NEM ÉRI MEG", a: "KKevin x T. Danny", b: 70.5, k: 9, n: 6, v: 13, o: 156.5 },
+  { id: "RdENfZlo-_o", t: "ROCKSTAR", a: "T. Danny", b: 80.5, n: 2 },
+  { id: "iQIhqBomoXE", t: "xXx", a: "T. Danny", e: 230, b: 94.9, k: 1, n: 1, v: 12, o: 220.2 },
+  { id: "qflpOu5SyEk", t: "Van Valami", a: "T. Danny feat. RZMVS", b: 89, k: 0, n: 4, v: 2.3, o: 198.7 },
+  { id: "HAhc46jwMX4", t: "FUEGO", a: "Marics Peti feat. T. Danny", b: 103, k: 3, n: 3, v: 7.1, o: 167 },
+  { id: "61NkGDi6wEw", t: "BOSSZÚVÁGY", a: "T. Danny", b: 85, n: 4, v: 0.9, o: 236.8 },
+  { id: "B8wL1GIDcm4", t: "PLETYKA", a: "T. Danny", b: 82, n: 1 },
+  { id: "rm1IOHnz5d8", t: "FÉLEK", a: "T. Danny", e: 172, b: 123, k: 3, n: 6, v: 7.6, o: 167.7 },
+  { id: "omJMDdu0D-E", t: "VISZLÁT", a: "T. Danny", b: 90, k: 0, n: 1, v: 9.3, o: 199.7 },
+  { id: "owNGVYto9nY", t: "HAHÓ", a: "T. Danny feat. KKevin", b: 90, n: 6, v: 16.6, o: 146.4 },
+  { id: "-3AO6tjemSY", t: "JÓÉJSZAKÁT", a: "T. Danny feat. KKevin", b: 139.9, n: 6, v: 12.8, o: 195.4 },
+  { id: "iliQPIJaxmA", t: "ALL NIGHT", a: "VALMAR feat. Bruno, T. Danny, KKevin", e: 145, b: 90, k: 0, n: 2, v: 10.2, o: 132.9 },
+  { id: "g-12jN7pj1Y", t: "UGYANÚGY", a: "VALMAR", b: 82.5, k: 3, n: 1 },
+  { id: "OMY6U4FY4hg", t: "Éget a nap", a: "VALMAR x Manuel", e: 151, b: 115, n: 6, v: 11, o: 143.6 },
+  { id: "C7sELN0YxNQ", t: "BRAZIL FÁNK", a: "VALMAR ft. Bruno, KKevin", b: 132.1, k: 9, n: 4, v: 4.8, o: 164.9 },
   { id: "xts1ohT7GjY", t: "100x", a: "VALMAR" },
-  { id: "hkSwOlwQqGY", t: "ÁTUTAZÓ", a: "VALMAR x Hundred Sins", e: 176, b: 92.5, k: 11 },
-  { id: "EJbARViTBRo", t: "KIRÁLYLÁNY", a: "VALMAR, Hooligans", e: 204, b: 115, k: 5 },
-  { id: "mNdECgkEWzY", t: "Visz A Vérem", a: "VALMAR ft. Bruno x Spacc vs Manuel", b: 105, k: 11 },
-  { id: "RBlh62UZzCo", t: "SZÍNVAK", a: "VALMAR", b: 134, k: 8 },
-  { id: "EgecvO4zPTM", t: "BELEÚSZOK", a: "VALMAR feat. Nótár Mary", b: 105, k: 8 },
-  { id: "ZnBXhDknskU", t: "Valencia", a: "Tomi x VALMAR", e: 176, b: 91.9, k: 6 },
-  { id: "cjSo5KcHMqQ", t: "Playboy", a: "VALMAR", e: 160, b: 100, k: 1 },
-  { id: "Flo9CtfvPHE", t: "Szép Mosolyú Lány", a: "Marics Peti x Radics Gigi", b: 135.1, k: 5 },
-  { id: "Ne-ZnwE_9m0", t: "Balatoni lány", a: "Szikora Róbert x VALMAR", b: 139.9, k: 0 },
-  { id: "79nY7g8O3SY", t: "PRNSTR", a: "KKevin x Bruno x VINI", e: 139, b: 115 },
-  { id: "sSil4sFFfbs", t: "CIA", a: "Marics Peti feat. KKevin, Dzsindzser", e: 181, b: 110 },
-  { id: "mtRNgIsnKKY", t: "JACUZZI", a: "KKevin feat. BSW", b: 100, k: 11 },
-  { id: "UVtlm_1J_tc", t: "UTCA", a: "Bruno x Spacc feat. KKevin", b: 79, k: 1 },
-  { id: "kVfNv59ELVQ", t: "CSAKASZESZ", a: "KKevin", b: 90 },
-  { id: "xY7qN_R8Oys", t: "Csavargó", a: "KKevin ft. L.L. Junior", e: 175, b: 80, k: 4 },
-  { id: "l3eVv3zONT8", t: "TAKE YOUR TIME", a: "KKevin", b: 95, k: 9 },
-  { id: "CSHgdjFXslI", t: "BOXGÉP", a: "KKevin x VINI", b: 90, k: 11 },
-  { id: "smH1aItJMB4", t: "PLEKNI", a: "KKevin x VINI", b: 104, k: 8 },
-  { id: "nbSpo4NPb_8", t: "PATKÁNY", a: "KKevin", b: 97 },
-  { id: "YO5Nz29UUgY", t: "MAGAMÉRT", a: "KKevin", b: 140 },
-  { id: "fskgnUKpH24", t: "BANG", a: "KKevin x VINI", b: 96, k: 9 },
-  { id: "WL7_DjyZGtg", t: "WAY TOO HIGH", a: "KKevin feat. RZMVS", e: 158, b: 87, k: 0 },
-  { id: "sCtrOvKNI2o", t: "PROSECCO", a: "KKevin ft. Bruno", b: 118.1 },
-  { id: "Hnl9Jqr5quQ", t: "GETTÓMILLIOMOS", a: "KKevin x L.L. Junior", b: 90, k: 3 },
-  { id: "MuSrOftUk4I", t: "Rólad Szól", a: "KKevin", b: 125, k: 0 },
-  { id: "Oroj7r6ljHI", t: "PRIORITÁS", a: "KKevin", b: 110, k: 1 },
-  { id: "JpS7uHniEtE", t: "VATIKÁN", a: "KKevin", b: 105, k: 0 },
-  { id: "QC4ha-uCMB0", t: "SHOW ME WHAT YOU GOT", a: "VZS, Jojo, KKevin", b: 100.1 },
-  { id: "oTVeWp34PeE", t: "Trónfosztó", a: "VZS", b: 100, k: 8 },
-  { id: "wSiODNTkwHU", t: "SeanPaul", a: "Burai, Mario, VZS feat. Goore, Kretz", b: 96, k: 7 },
-  { id: "sUefYV2puIo", t: "NE MÉREGESS", a: "VZS", b: 92 },
-  { id: "pFfpDklYQXY", t: "SÍR A GITÁR", a: "VZS", e: 189, b: 94.9, k: 1 },
+  { id: "hkSwOlwQqGY", t: "ÁTUTAZÓ", a: "VALMAR x Hundred Sins", e: 176, b: 92.5, k: 11, n: 2 },
+  { id: "EJbARViTBRo", t: "KIRÁLYLÁNY", a: "VALMAR, Hooligans", e: 204, b: 115, k: 5, n: 4, v: 17, o: 200.4 },
+  { id: "mNdECgkEWzY", t: "Visz A Vérem", a: "VALMAR ft. Bruno x Spacc vs Manuel", b: 105, k: 11, n: 6, v: 0.6, o: 178.1 },
+  { id: "RBlh62UZzCo", t: "SZÍNVAK", a: "VALMAR", b: 134, k: 8, n: 7, v: 1.1, o: 184.1 },
+  { id: "EgecvO4zPTM", t: "BELEÚSZOK", a: "VALMAR feat. Nótár Mary", b: 105, k: 8, n: 3, v: 3.7, o: 199.1 },
+  { id: "ZnBXhDknskU", t: "Valencia", a: "Tomi x VALMAR", e: 176, b: 91.9, k: 6, n: 2, v: 10.2, o: 168.5 },
+  { id: "cjSo5KcHMqQ", t: "Playboy", a: "VALMAR", e: 160, b: 100, k: 1, n: 3, v: 8.2, o: 153.2 },
+  { id: "Flo9CtfvPHE", t: "Szép Mosolyú Lány", a: "Marics Peti x Radics Gigi", b: 135.1, k: 5, n: 7 },
+  { id: "Ne-ZnwE_9m0", t: "Balatoni lány", a: "Szikora Róbert x VALMAR", b: 139.9, k: 0, n: 6 },
+  { id: "79nY7g8O3SY", t: "PRNSTR", a: "KKevin x Bruno x VINI", e: 139, b: 115, n: 6, v: 10, o: 135.1 },
+  { id: "sSil4sFFfbs", t: "CIA", a: "Marics Peti feat. KKevin, Dzsindzser", e: 181, b: 110, n: 8 },
+  { id: "mtRNgIsnKKY", t: "JACUZZI", a: "KKevin feat. BSW", b: 100, k: 11, n: 6, v: 2.9, o: 126.3 },
+  { id: "UVtlm_1J_tc", t: "UTCA", a: "Bruno x Spacc feat. KKevin", b: 79, k: 1, n: 9, v: 1.7, o: 160.1 },
+  { id: "kVfNv59ELVQ", t: "CSAKASZESZ", a: "KKevin", b: 90, n: 4, v: 10, o: 156.4 },
+  { id: "xY7qN_R8Oys", t: "Csavargó", a: "KKevin ft. L.L. Junior", e: 175, b: 80, k: 4, n: 3, v: 9, o: 171.6, x: 137.7 },
+  { id: "l3eVv3zONT8", t: "TAKE YOUR TIME", a: "KKevin", b: 95, k: 9, n: 6, v: 5.9, o: 137.2 },
+  { id: "CSHgdjFXslI", t: "BOXGÉP", a: "KKevin x VINI", b: 90, k: 11, n: 6 },
+  { id: "smH1aItJMB4", t: "PLEKNI", a: "KKevin x VINI", b: 104, k: 8, n: 5, v: 18, o: 172.1 },
+  { id: "nbSpo4NPb_8", t: "PATKÁNY", a: "KKevin", b: 97, n: 3, v: 9.6, o: 137.9, x: 127.7 },
+  { id: "YO5Nz29UUgY", t: "MAGAMÉRT", a: "KKevin", b: 140, n: 7, v: 27.3, o: 150.8 },
+  { id: "fskgnUKpH24", t: "BANG", a: "KKevin x VINI", b: 96, k: 9, n: 6, v: 22.4, o: 162.4 },
+  { id: "WL7_DjyZGtg", t: "WAY TOO HIGH", a: "KKevin feat. RZMVS", e: 158, b: 87, k: 0, n: 4, v: 11.2, o: 146.1 },
+  { id: "sCtrOvKNI2o", t: "PROSECCO", a: "KKevin ft. Bruno", b: 118.1, n: 8, v: 7.9, o: 113.2 },
+  { id: "Hnl9Jqr5quQ", t: "GETTÓMILLIOMOS", a: "KKevin x L.L. Junior", b: 90, k: 3, n: 5, v: 10.4, o: 191.9 },
+  { id: "MuSrOftUk4I", t: "Rólad Szól", a: "KKevin", b: 125, k: 0, n: 7, v: 14.8, o: 125.1 },
+  { id: "Oroj7r6ljHI", t: "PRIORITÁS", a: "KKevin", b: 110, k: 1, n: 8, v: 43.8, o: 134.8 },
+  { id: "JpS7uHniEtE", t: "VATIKÁN", a: "KKevin", b: 105, k: 0, n: 7, v: 17.7, o: 139.2 },
+  { id: "QC4ha-uCMB0", t: "SHOW ME WHAT YOU GOT", a: "VZS, Jojo, KKevin", b: 100.1, n: 7, v: 11.4, o: 241.3 },
+  { id: "oTVeWp34PeE", t: "Trónfosztó", a: "VZS", b: 100, k: 8, n: 5, v: 9.3, o: 143.9 },
+  { id: "wSiODNTkwHU", t: "SeanPaul", a: "Burai, Mario, VZS feat. Goore, Kretz", b: 96, k: 7, n: 2, v: 2.2, o: 225.1 },
+  { id: "sUefYV2puIo", t: "NE MÉREGESS", a: "VZS", b: 92, n: 6 },
+  { id: "pFfpDklYQXY", t: "SÍR A GITÁR", a: "VZS", e: 189, b: 94.9, k: 1, n: 2 },
   { id: "LuhbFVljZx8", t: "Getto Flow", a: "VZS" },
-  { id: "FEmS5rvKbSY", t: "SZÉTSZEDLEK", a: "Belano x VZS", b: 95 },
-  { id: "NqQiK4qst9g", t: "Birkanyírás", a: "Mario x Kalo Bone x Kretz x VZS", b: 96 },
+  { id: "FEmS5rvKbSY", t: "SZÉTSZEDLEK", a: "Belano x VZS", b: 95, n: 3, v: 10, o: 150.6 },
+  { id: "NqQiK4qst9g", t: "Birkanyírás", a: "Mario x Kalo Bone x Kretz x VZS", b: 96, n: 3 },
   { id: "HmKIyu_I1nU", t: "MAGIC", a: "VZS" },
-  { id: "AVuOy9fQg1o", t: "Bambi", a: "VZS x M.K x Igni x Varga Norbi", b: 98, k: 1 },
+  { id: "AVuOy9fQg1o", t: "Bambi", a: "VZS x M.K x Igni x Varga Norbi", b: 98, k: 1, n: 2, v: 1.7, o: 163.5, x: 143.4 },
   { id: "GXzVPbVuS1A", t: "RECCS VAN", a: "VZS" },
-  { id: "nQJ9wtT2HEo", t: "Oy Lele", a: "VZS", b: 110 },
-  { id: "b1JpHnFp2kA", t: "BIRTHDAY", a: "VZS", b: 80, k: 11 },
-  { id: "kvR-VPx28XA", t: "MINDIG A JÓBAN", a: "VZS", b: 98, k: 4 },
-  { id: "xcHjmdQgFJU", t: "KÖTELEZ A VÉR", a: "VZS x Varga Norbi", e: 146, b: 95 },
-  { id: "l7wYBmw4m28", t: "KI AZ A HENN?!", a: "HENN", e: 166, b: 90 },
-  { id: "R5OzJW9UQz0", t: "TULIPÁN", a: "HENN", b: 122, k: 4 },
-  { id: "LuSj69Mm_8g", t: "MADAME", a: "HENN", e: 108, b: 86.8, k: 6 },
-  { id: "vNUajEA7LqQ", t: "BÁNOM", a: "HENN", b: 97 },
-  { id: "eUAwfnckFA4", t: "MARINA", a: "HENN", b: 120 },
-  { id: "4yUpWqODimo", t: "LOWRIDER", a: "HENN", b: 98, k: 1 },
-  { id: "KBiMRmBu7IQ", t: "CHAJE", a: "HENN", e: 136 },
-  { id: "Jho2Vm2EZP0", t: "MADEMOISELLE", a: "HENN", b: 86, k: 2 },
-  { id: "jMthJRsZxF4", t: "SZÉP SZEMŰ", a: "HENN", b: 95.1, k: 7 },
-  { id: "Rddc5s24fJA", t: "SANDELA 2", a: "HENN", b: 96 },
-  { id: "2c9xFg4O0Qg", t: "KÖPJETEK", a: "HENN", b: 83, k: 4 },
-  { id: "ZVg2Er1uwfs", t: "ÚGY ÉLJ", a: "HENN", b: 73.5 },
-  { id: "C_k_SPifJlY", t: "PÁRIZS", a: "HIRO", b: 114.9, k: 4 },
-  { id: "KDG4D0nCuTY", t: "A NÉV", a: "GIAJ", b: 93.1 },
-  { id: "nsnuLjAQ2UU", t: "MÉLYEN A JÁTÉKBAN", a: "GIAJ x 4TRESS", b: 84.9, k: 6 },
-  { id: "4-reE0VnxJg", t: "MAXIMUS", a: "GIAJ", b: 106.6, k: 0 },
-  { id: "4d4JheUEG9k", t: "Gabi", a: "Carson Coma", b: 78.6, k: 4 },
-  { id: "R57gv7jjT-o", t: "FELDOBOM A KÖVET", a: "Carson Coma", b: 101.3, k: 11 },
-  { id: "EF_3sjCI0fI", t: "Nem tudom!", a: "Carson Coma", b: 100.3, k: 0 },
-  { id: "hTDpJ1xbtXw", t: "Rántott sajt", a: "Carson Coma", b: 126, k: 0 },
-  { id: "jk3cpU0GoTU", t: "MEREDEK", a: "Bruno x Spacc feat. T. Danny" },
-  { id: "IIFz9iZn76Q", t: "Paranoiás", a: "Bruno x Spacc ft. M Ricch" },
-  { id: "dt46X_zgOJw", t: "AHA-AHA", a: "Bruno x Spacc", b: 96, k: 0 },
-  { id: "HNO0IwpkVBM", t: "VAKMELEG", a: "Bruno x Spacc", b: 89.9 },
-  { id: "Jzm71rlRgPg", t: "Cella", a: "Bruno x Spacc ft. Manuel", b: 113, k: 11 },
-  { id: "Xjl4HmQUsyk", t: "Keverem", a: "Bruno x Spacc", b: 100, k: 0 },
-  { id: "HWAZkI8XdEw", t: "Melegítő", a: "Lil Frakk", b: 127.8, k: 1 },
+  { id: "nQJ9wtT2HEo", t: "Oy Lele", a: "VZS", b: 110, n: 7, v: 17.1, o: 143.4 },
+  { id: "b1JpHnFp2kA", t: "BIRTHDAY", a: "VZS", b: 80, k: 11, n: 3 },
+  { id: "kvR-VPx28XA", t: "MINDIG A JÓBAN", a: "VZS", b: 98, k: 4, n: 2, v: 5, o: 155.7 },
+  { id: "xcHjmdQgFJU", t: "KÖTELEZ A VÉR", a: "VZS x Varga Norbi", e: 146, b: 95, n: 2 },
+  { id: "l7wYBmw4m28", t: "KI AZ A HENN?!", a: "HENN", e: 166, b: 90, n: 4, v: 0.9, o: 162.6 },
+  { id: "R5OzJW9UQz0", t: "TULIPÁN", a: "HENN", b: 122, k: 4, n: 3 },
+  { id: "LuSj69Mm_8g", t: "MADAME", a: "HENN", e: 108, b: 86.8, k: 6, n: 1 },
+  { id: "vNUajEA7LqQ", t: "BÁNOM", a: "HENN", b: 97, n: 5 },
+  { id: "eUAwfnckFA4", t: "MARINA", a: "HENN", b: 120, n: 3 },
+  { id: "4yUpWqODimo", t: "LOWRIDER", a: "HENN", b: 98, k: 1, n: 3, v: 3.3, o: 165.5 },
+  { id: "KBiMRmBu7IQ", t: "CHAJE", a: "HENN", e: 136, v: 4.6, o: 133.2 },
+  { id: "Jho2Vm2EZP0", t: "MADEMOISELLE", a: "HENN", b: 86, k: 2, n: 1 },
+  { id: "jMthJRsZxF4", t: "SZÉP SZEMŰ", a: "HENN", b: 95.1, k: 7, n: 1 },
+  { id: "Rddc5s24fJA", t: "SANDELA 2", a: "HENN", b: 96, n: 2 },
+  { id: "2c9xFg4O0Qg", t: "KÖPJETEK", a: "HENN", b: 83, k: 4, n: 1 },
+  { id: "ZVg2Er1uwfs", t: "ÚGY ÉLJ", a: "HENN", b: 73.5, n: 3 },
+  { id: "C_k_SPifJlY", t: "PÁRIZS", a: "HIRO", b: 114.9, k: 4, n: 4, v: 0, o: 178 },
+  { id: "KDG4D0nCuTY", t: "A NÉV", a: "GIAJ", b: 93.1, n: 4 },
+  { id: "nsnuLjAQ2UU", t: "MÉLYEN A JÁTÉKBAN", a: "GIAJ x 4TRESS", b: 84.9, k: 6, n: 1 },
+  { id: "4-reE0VnxJg", t: "MAXIMUS", a: "GIAJ", b: 106.6, k: 0, n: 7 },
+  { id: "4d4JheUEG9k", t: "Gabi", a: "Carson Coma", b: 78.6, k: 4, n: 6, v: 1, o: 192.5 },
+  { id: "R57gv7jjT-o", t: "FELDOBOM A KÖVET", a: "Carson Coma", b: 101.3, k: 11, n: 4 },
+  { id: "EF_3sjCI0fI", t: "Nem tudom!", a: "Carson Coma", b: 100.3, k: 0, n: 2, v: 12.8, o: 183.6 },
+  { id: "hTDpJ1xbtXw", t: "Rántott sajt", a: "Carson Coma", b: 126, k: 0, n: 4 },
+  { id: "jk3cpU0GoTU", t: "MEREDEK", a: "Bruno x Spacc feat. T. Danny", v: 0, o: 107 },
+  { id: "IIFz9iZn76Q", t: "Paranoiás", a: "Bruno x Spacc ft. M Ricch", v: 0, o: 199.2 },
+  { id: "dt46X_zgOJw", t: "AHA-AHA", a: "Bruno x Spacc", b: 96, k: 0, n: 6, v: 9.8, o: 112.8 },
+  { id: "HNO0IwpkVBM", t: "VAKMELEG", a: "Bruno x Spacc", b: 89.9, n: 3, v: 10.1, o: 126.8 },
+  { id: "Jzm71rlRgPg", t: "Cella", a: "Bruno x Spacc ft. Manuel", b: 113, k: 11, n: 5, v: 16.7, o: 156.2 },
+  { id: "Xjl4HmQUsyk", t: "Keverem", a: "Bruno x Spacc", b: 100, k: 0, n: 2, v: 12.7, o: 134.3 },
+  { id: "HWAZkI8XdEw", t: "Melegítő", a: "Lil Frakk", b: 127.8, k: 1, n: 8, v: 14.6, o: 161.7 },
   { id: "1rKCfh5jNO4", t: "Alternatív Napok", a: "Lil Frakk" },
-  { id: "LDCVZ3AuSrI", t: "melodráma", a: "kristoaf, Lil Frakk, Hundred Sins", e: 178, b: 137.9 },
-  { id: "_SMOcG8H3Yw", t: "Free Johnny", a: "Manuel", b: 104.8, k: 1 },
-  { id: "1pI1ilkog5E", t: "Mint egy filmben", a: "Manuel", b: 98, k: 4 },
-  { id: "M72m3Zvcazo", t: "Nosztalgia", a: "Manuel", b: 103, k: 9 },
-  { id: "I-j1UWOGs4M", t: "Popstar", a: "Manuel", e: 219, b: 117, k: 0 },
-  { id: "drtITwXluBA", t: "Miért vonz jobban az ősz", a: "Manuel", b: 87, k: 0 },
-  { id: "juJiQSCQ-cU", t: "KicsiLány", a: "ByeAlex és a Slepp", e: 316, b: 120, k: 8 },
-  { id: "EhEIHmhVd1s", t: "Így hagysz el...", a: "ByeAlex és a Slepp x Hiro", b: 105, k: 5 },
-  { id: "_uubSOWgSac", t: "bangkok", a: "byealex és a slepp", b: 75.5, k: 11 },
-  { id: "6ZDNc9cNgek", t: "hungarian mambo", a: "byealex és a slepp", b: 90, k: 1 },
-  { id: "87eF48Tgxt8", t: "voltmárkicsi", a: "byealex és a slepp x T. Danny", b: 110 },
-  { id: "3_bMsD-3HIE", t: "seholse", a: "filo x apu", b: 142, k: 4 },
-  { id: "fuJpzMr-djc", t: "GRIND", a: "Marics Peti feat. Bruno, RZMVS", b: 95, k: 3 },
-  { id: "f3vpslLPLk0", t: "Megcsalok Veled Akárkit", a: "Marics Peti", b: 130, k: 9 },
-  { id: "aDQe3QmGbOA", t: "EROTIKA", a: "Marics Peti feat. Mollywood", b: 106, k: 9 },
-  { id: "IDXigcd-758", t: "ELSZÁLL AZ IDŐ", a: "Kiss Kevin x Marics Peti", b: 77.5, k: 0 },
-  { id: "88rnxT_gomU", t: "Anya Mondd Meg", a: "Sisi x Hundred Sins", b: 80, k: 10 },
-  { id: "CpRKke2h0hA", t: "Fuss", a: "Hundred Sins, Kolibri", b: 95, k: 6 },
-  { id: "hyvbfoM3-uE", t: "Tisza", a: "Hundred Sins ft. gyuris, Szalai, Filo", b: 83 },
-  { id: "3RlcpS_llNM", t: "SÍROK:SÍRSZ", a: "Co Lee & Blaize", b: 118 },
-  { id: "m9HEFStACRw", t: "A DZSUNGEL KÖNYVE", a: "Co Lee", b: 107.1, k: 0 },
-  { id: "MqrsteBnQ14", t: "BŐRÖNDKÍSÉRŐ", a: "Co Lee & Doór", b: 118, k: 0 },
-  { id: "R9y8Ey-Ob0M", t: "VÁROS", a: "Beatrick x Co Lee x Miller David", b: 92 },
-  { id: "WkunqUg-ki8", t: "vodkashot", a: "byealex és a slepp", b: 135.1, k: 7 },
-  { id: "GeRdMfg058g", t: "erotika", a: "byealex és a slepp", b: 129, k: 1 },
-  { id: "skjBezf6CJs", t: "ahogy öregszünk", a: "byealex és a slepp", b: 130, k: 4 },
-  { id: "kOeOz2jGGtU", t: "bocsánat", a: "byealex és a slepp", e: 189, b: 120, k: 9 },
-  { id: "FM7U-SgKjYs", t: "széltoló", a: "byealex és a slepp", b: 116.1, k: 6 },
-  { id: "ULdIQNbJAoc", t: "csokko", a: "byealex és a slepp", b: 78, k: 1 },
-  { id: "dRHT2vWRdwI", t: "lányok a kádban", a: "byealex x MISSH" },
-  { id: "ii3G1-Ahzo4", t: "rossz esték", a: "byealex és a slepp x Manuel", b: 84, k: 7 },
-  { id: "jPy5CBvZqKc", t: "priluki", a: "byealex és a slepp", b: 95, k: 2 },
-  { id: "aYEVXsQxWq8", t: "Hullik", a: "ByeAlex és a Slepp x Hiro", b: 92, k: 4 },
-  { id: "BstIPwzfyGY", t: "az én országom", a: "byealex és a slepp", b: 113, k: 2 },
-  { id: "-SAFfgGXI1g", t: "Széllel szemben", a: "ByeAlex és a Slepp", b: 105, k: 9 },
-  { id: "qNVGFx0S-EE", t: "baj", a: "byealex és a slepp", b: 98, k: 6 },
-  { id: "_tDBOC9j1FI", t: "AFTERPARTY", a: "HIRO feat. Copy Con", b: 90 },
-  { id: "ub6tLlvI7xs", t: "100 POHÁR", a: "HIRO", b: 106 },
-  { id: "D50p-uZ32KE", t: "KARIBI", a: "HIRO", b: 100, k: 4 },
-  { id: "CBLSsoymeDI", t: "ŰRHAJÓ", a: "HIRO", b: 128, k: 0 },
-  { id: "evOJ9wKeoQU", t: "DOUCHEBAD", a: "HIRO", b: 105, k: 11 },
-  { id: "XbDi54qqbg8", t: "SATIVA", a: "HIRO x Copy Con", b: 98 },
-  { id: "K2TO7HNuXqs", t: "CRUSH", a: "HIRO", e: 213, b: 108, k: 1 },
-  { id: "61Oell9bldA", t: "Infinity", a: "HIRO", e: 198, b: 100, k: 8 },
-  { id: "BLTfa3h0oFs", t: "ÁLOMPÁR", a: "HIRO", b: 104.9, k: 2 },
-  { id: "-c_mt1K9B60", t: "CSAJOD", a: "HIRO", e: 172, b: 120, k: 1 },
-  { id: "o7kQR3V8c2o", t: "Kardeş", a: "HIRO", e: 169, b: 100.1, k: 4 },
-  { id: "oynPZkRDFrg", t: "CRISTIANO RONALDO", a: "HIRO", b: 105, k: 2 },
-  { id: "5o6sBnQJCIg", t: "KYLIE", a: "HIRO", e: 206, b: 100 },
-  { id: "FbF9prEGmEI", t: "VÉR ÉS CSONT", a: "HIRO", e: 231, b: 120, k: 4 },
+  { id: "LDCVZ3AuSrI", t: "melodráma", a: "kristoaf, Lil Frakk, Hundred Sins", e: 178, b: 137.9, n: 4, v: 13.5, o: 173.2 },
+  { id: "_SMOcG8H3Yw", t: "Free Johnny", a: "Manuel", b: 104.8, k: 1, n: 6 },
+  { id: "1pI1ilkog5E", t: "Mint egy filmben", a: "Manuel", b: 98, k: 4, n: 6, v: 9.3, o: 141.8 },
+  { id: "M72m3Zvcazo", t: "Nosztalgia", a: "Manuel", b: 103, k: 9, n: 6 },
+  { id: "I-j1UWOGs4M", t: "Popstar", a: "Manuel", e: 219, b: 117, k: 0, n: 5, v: 15.7, o: 179.5 },
+  { id: "drtITwXluBA", t: "Miért vonz jobban az ősz", a: "Manuel", b: 87, k: 0, n: 2, v: 9.3, o: 142.7 },
+  { id: "juJiQSCQ-cU", t: "KicsiLány", a: "ByeAlex és a Slepp", e: 316, b: 120, k: 8, n: 4 },
+  { id: "EhEIHmhVd1s", t: "Így hagysz el...", a: "ByeAlex és a Slepp x Hiro", b: 105, k: 5, n: 7, v: 1.4, o: 201.7 },
+  { id: "_uubSOWgSac", t: "bangkok", a: "byealex és a slepp", b: 75.5, k: 11, n: 7, v: 0.2, o: 152.7 },
+  { id: "6ZDNc9cNgek", t: "hungarian mambo", a: "byealex és a slepp", b: 90, k: 1, n: 3, v: 10.9, o: 182.3 },
+  { id: "87eF48Tgxt8", t: "voltmárkicsi", a: "byealex és a slepp x T. Danny", b: 110, n: 6, v: 2.1, o: 150.1 },
+  { id: "3_bMsD-3HIE", t: "seholse", a: "filo x apu", b: 142, k: 4, n: 8, v: 0.3, o: 123.9, x: 96.3 },
+  { id: "fuJpzMr-djc", t: "GRIND", a: "Marics Peti feat. Bruno, RZMVS", b: 95, k: 3, n: 1 },
+  { id: "f3vpslLPLk0", t: "Megcsalok Veled Akárkit", a: "Marics Peti", b: 130, k: 9, n: 4 },
+  { id: "aDQe3QmGbOA", t: "EROTIKA", a: "Marics Peti feat. Mollywood", b: 106, k: 9, n: 7 },
+  { id: "IDXigcd-758", t: "ELSZÁLL AZ IDŐ", a: "Kiss Kevin x Marics Peti", b: 77.5, k: 0, n: 7, v: 11.6, o: 160.4 },
+  { id: "88rnxT_gomU", t: "Anya Mondd Meg", a: "Sisi x Hundred Sins", b: 80, k: 10, n: 4, v: 4.4, o: 167.3 },
+  { id: "CpRKke2h0hA", t: "Fuss", a: "Hundred Sins, Kolibri", b: 95, k: 6, n: 2 },
+  { id: "hyvbfoM3-uE", t: "Tisza", a: "Hundred Sins ft. gyuris, Szalai, Filo", b: 83, n: 5, v: 12.1, o: 173.3, x: 127 },
+  { id: "3RlcpS_llNM", t: "SÍROK:SÍRSZ", a: "Co Lee & Blaize", b: 118, n: 3 },
+  { id: "m9HEFStACRw", t: "A DZSUNGEL KÖNYVE", a: "Co Lee", b: 107.1, k: 0, n: 4 },
+  { id: "MqrsteBnQ14", t: "BŐRÖNDKÍSÉRŐ", a: "Co Lee & Doór", b: 118, k: 0, n: 5 },
+  { id: "R9y8Ey-Ob0M", t: "VÁROS", a: "Beatrick x Co Lee x Miller David", b: 92, n: 5 },
+  { id: "WkunqUg-ki8", t: "vodkashot", a: "byealex és a slepp", b: 135.1, k: 7, n: 6, v: 1.8, o: 167.1, x: 148.1 },
+  { id: "GeRdMfg058g", t: "erotika", a: "byealex és a slepp", b: 129, k: 1, n: 8, v: 12.8, o: 168 },
+  { id: "skjBezf6CJs", t: "ahogy öregszünk", a: "byealex és a slepp", b: 130, k: 4, n: 4, v: 0, o: 197.1 },
+  { id: "kOeOz2jGGtU", t: "bocsánat", a: "byealex és a slepp", e: 189, b: 120, k: 9, n: 6 },
+  { id: "FM7U-SgKjYs", t: "széltoló", a: "byealex és a slepp", b: 116.1, k: 6, n: 5, v: 1.3, o: 182.6 },
+  { id: "ULdIQNbJAoc", t: "csokko", a: "byealex és a slepp", b: 78, k: 1, n: 6, v: 0, o: 163.5 },
+  { id: "dRHT2vWRdwI", t: "lányok a kádban", a: "byealex x MISSH", v: 9.3, o: 120.2 },
+  { id: "ii3G1-Ahzo4", t: "rossz esték", a: "byealex és a slepp x Manuel", b: 84, k: 7, n: 3, v: 0.5, o: 205.2 },
+  { id: "jPy5CBvZqKc", t: "priluki", a: "byealex és a slepp", b: 95, k: 2, n: 5 },
+  { id: "aYEVXsQxWq8", t: "Hullik", a: "ByeAlex és a Slepp x Hiro", b: 92, k: 4, n: 2, v: 10.4, o: 198.4 },
+  { id: "BstIPwzfyGY", t: "az én országom", a: "byealex és a slepp", b: 113, k: 2, n: 4, v: 8.3, o: 168.8 },
+  { id: "-SAFfgGXI1g", t: "Széllel szemben", a: "ByeAlex és a Slepp", b: 105, k: 9, n: 3 },
+  { id: "qNVGFx0S-EE", t: "baj", a: "byealex és a slepp", b: 98, k: 6, n: 3, v: 1.5, o: 225.2 },
+  { id: "_tDBOC9j1FI", t: "AFTERPARTY", a: "HIRO feat. Copy Con", b: 90, n: 5 },
+  { id: "ub6tLlvI7xs", t: "100 POHÁR", a: "HIRO", b: 106, n: 7 },
+  { id: "D50p-uZ32KE", t: "KARIBI", a: "HIRO", b: 100, k: 4, n: 6 },
+  { id: "CBLSsoymeDI", t: "ŰRHAJÓ", a: "HIRO", b: 128, k: 0, n: 5 },
+  { id: "evOJ9wKeoQU", t: "DOUCHEBAD", a: "HIRO", b: 105, k: 11, n: 7 },
+  { id: "XbDi54qqbg8", t: "SATIVA", a: "HIRO x Copy Con", b: 98, n: 2 },
+  { id: "K2TO7HNuXqs", t: "CRUSH", a: "HIRO", e: 213, b: 108, k: 1, n: 3 },
+  { id: "61Oell9bldA", t: "Infinity", a: "HIRO", e: 198, b: 100, k: 8, n: 5 },
+  { id: "BLTfa3h0oFs", t: "ÁLOMPÁR", a: "HIRO", b: 104.9, k: 2, n: 3 },
+  { id: "-c_mt1K9B60", t: "CSAJOD", a: "HIRO", e: 172, b: 120, k: 1, n: 4 },
+  { id: "o7kQR3V8c2o", t: "Kardeş", a: "HIRO", e: 169, b: 100.1, k: 4, n: 3 },
+  { id: "oynPZkRDFrg", t: "CRISTIANO RONALDO", a: "HIRO", b: 105, k: 2, n: 3, v: 2.3, o: 144.5 },
+  { id: "5o6sBnQJCIg", t: "KYLIE", a: "HIRO", e: 206, b: 100, n: 3, v: 15.9, o: 201.3, x: 175.5 },
+  { id: "FbF9prEGmEI", t: "VÉR ÉS CSONT", a: "HIRO", e: 231, b: 120, k: 4, n: 3, v: 16.3, o: 194.4 },
   { id: "mGYqBg4WiTs", t: "Megöl", a: "Missh feat. Lotfi Begi & HIRO" },
-  { id: "CYDq4W3AF-s", t: "TISZALÖK", a: "BETON.HOFI", b: 80, k: 4 },
-  { id: "s9mZaDZL7kk", t: "PÁNCZÉL", a: "BETON.HOFI", b: 75, k: 6 },
-  { id: "bMu-ufo-pz8", t: "MAGIC", a: "BETON.HOFI", b: 78, k: 4 },
-  { id: "YAdFDguXid4", t: "MARGARÉTA", a: "BETON.HOFI" },
-  { id: "6yH6Gc3osK4", t: "AZT MONDJÁK", a: "BETON.HOFI", b: 80 },
-  { id: "lJRTuCDopMY", t: "TARR BÉLA", a: "BETON.HOFI", b: 85, k: 8 },
+  { id: "CYDq4W3AF-s", t: "TISZALÖK", a: "BETON.HOFI", b: 80, k: 4, n: 3, v: 3.8, o: 143.6, x: 119.6 },
+  { id: "s9mZaDZL7kk", t: "PÁNCZÉL", a: "BETON.HOFI", b: 75, k: 6, n: 6, v: 0.1, o: 129.4 },
+  { id: "bMu-ufo-pz8", t: "MAGIC", a: "BETON.HOFI", b: 78, k: 4, n: 5, v: 20, o: 313.6 },
+  { id: "YAdFDguXid4", t: "MARGARÉTA", a: "BETON.HOFI", v: 6, o: 120.9 },
+  { id: "6yH6Gc3osK4", t: "AZT MONDJÁK", a: "BETON.HOFI", b: 80, n: 3, v: 11.6, o: 156.5 },
+  { id: "lJRTuCDopMY", t: "TARR BÉLA", a: "BETON.HOFI", b: 85, k: 8, n: 5 },
   { id: "g0r11MoDzO4", t: "HOLNAP MEGÁLLNAK AZ ÓRÁK", a: "BETON.HOFI x Hundred Sins x laurie. x Dom Beats" },
-  { id: "kOEpSidvV40", t: "SZAVJÁTÉK / KUTYA 2", a: "Krúbi", b: 90 },
-  { id: "kMmZ00Wtip0", t: "Amikor Feladtam", a: "Krúbi", b: 120.1, k: 8 },
-  { id: "LfWac28hCb4", t: "Szív", a: "Krúbi", e: 531, b: 105 },
-  { id: "1rDoTsKM6DI", t: "Partyzán", a: "Krúbi", b: 120, k: 11 },
-  { id: "Uhp8-9EwS7g", t: "Ganxsta Zolee Tehet Mindenről", a: "Krúbi", e: 305, b: 97 },
-  { id: "ehjFxZjnBvc", t: "Barna Szofi", a: "Krúbi", b: 110, k: 8 },
-  { id: "1bUgflR_QQQ", t: "Tárgyalás A Nők Vezérigazgatójával", a: "Krúbi", b: 139.9 },
-  { id: "is2MagYGmiM", t: "Szex Krúbival", a: "Krúbi", b: 93.3, k: 8 },
-  { id: "HXX32g5_UuU", t: "Senki", a: "Krúbi", b: 94.7 },
-  { id: "pJcg2tB-Igk", t: "SCHMUCK", a: "Krúbi ft. Dé:Nash", b: 139.9 },
-  { id: "Ghm67nOWcF0", t: "PUSZI", a: "Krúbi", b: 124, k: 9 },
-  { id: "tgcnBVHMLow", t: "LEJTŐ", a: "Krúbi", b: 134 },
-  { id: "N69PakM1GnI", t: "KUTYA", a: "Krúbi", b: 137.9 },
-  { id: "9gavXukRJGs", t: "Dobd Fel Magad", a: "Krúbi", b: 127 },
-  { id: "ptpiQLWrGm8", t: "Rosszat álmodtál", a: "Dzsúdló", b: 118.1, k: 0 },
-  { id: "F2Hw-s0ViXU", t: "MAUI – Csak egy tánc volt", a: "Dzsúdló", b: 130, k: 0 },
-  { id: "N8lNbFe1gTI", t: "KELET", a: "Dzsúdló ft. Signo", b: 110, k: 0 },
-  { id: "YJ_FbWb_2Eo", t: "két év", a: "Dzsúdló", b: 100, k: 1 },
-  { id: "kpA6boe_I8k", t: "GYŰLÖLJ", a: "Dzsúdló", b: 111.1, k: 9 },
-  { id: "GymHfCZ7rIk", t: "OSZTRIGA", a: "DESH", b: 101, k: 0 },
-  { id: "3ORr7sNZpcw", t: "casa de papel", a: "Azahriah", b: 135.1, k: 9 },
-  { id: "T1Oljg9w_M4", t: "figyelj", a: "Azahriah", b: 111, k: 3 },
-  { id: "Fmv0fFS11T0", t: "Toxic", a: "Manuel x Azahriah", e: 192, b: 110.7, k: 0 },
-  { id: "5Dsh36r0tJ8", t: "GIN TONIC", a: "L.L. Junior x Azahriah", b: 116.1 },
-  { id: "rTFg4XpNhHo", t: "RASTA G", a: "VINI", b: 95.7, k: 4 },
-  { id: "bcDMMQqOJ4o", t: "3D", a: "VINI", b: 80, k: 2 },
+  { id: "kOEpSidvV40", t: "SZAVJÁTÉK / KUTYA 2", a: "Krúbi", b: 90, n: 3 },
+  { id: "kMmZ00Wtip0", t: "Amikor Feladtam", a: "Krúbi", b: 120.1, k: 8, n: 3, v: 15, o: 204.2 },
+  { id: "LfWac28hCb4", t: "Szív", a: "Krúbi", e: 531, b: 105, n: 7, v: 8.2, o: 504.6 },
+  { id: "1rDoTsKM6DI", t: "Partyzán", a: "Krúbi", b: 120, k: 11, n: 8, v: 23.7, o: 311, d: 358 },
+  { id: "Uhp8-9EwS7g", t: "Ganxsta Zolee Tehet Mindenről", a: "Krúbi", e: 305, b: 97, n: 4, v: 0.5, o: 282.1 },
+  { id: "ehjFxZjnBvc", t: "Barna Szofi", a: "Krúbi", b: 110, k: 8, n: 4, v: 5.6, o: 255.6 },
+  { id: "1bUgflR_QQQ", t: "Tárgyalás A Nők Vezérigazgatójával", a: "Krúbi", b: 139.9, n: 5, v: 13.9, o: 197.1 },
+  { id: "is2MagYGmiM", t: "Szex Krúbival", a: "Krúbi", b: 93.3, k: 8, n: 3, v: 13.6, o: 369.4 },
+  { id: "HXX32g5_UuU", t: "Senki", a: "Krúbi", b: 94.7, n: 6, v: 15.1, o: 196.5 },
+  { id: "pJcg2tB-Igk", t: "SCHMUCK", a: "Krúbi ft. Dé:Nash", b: 139.9, n: 5, v: 13.2, o: 165.8 },
+  { id: "Ghm67nOWcF0", t: "PUSZI", a: "Krúbi", b: 124, k: 9, n: 6 },
+  { id: "tgcnBVHMLow", t: "LEJTŐ", a: "Krúbi", b: 134, n: 5, v: 22.4, o: 243.4 },
+  { id: "N69PakM1GnI", t: "KUTYA", a: "Krúbi", b: 137.9, n: 6, v: 13.9, o: 317.6, x: 272.6 },
+  { id: "9gavXukRJGs", t: "Dobd Fel Magad", a: "Krúbi", b: 127, n: 4, v: 3.4, o: 196.8 },
+  { id: "ptpiQLWrGm8", t: "Rosszat álmodtál", a: "Dzsúdló", b: 118.1, k: 0, n: 7, v: 15.9, o: 151.4 },
+  { id: "F2Hw-s0ViXU", t: "MAUI – Csak egy tánc volt", a: "Dzsúdló", b: 130, k: 0, n: 5, v: 26.6, o: 204.3 },
+  { id: "N8lNbFe1gTI", t: "KELET", a: "Dzsúdló ft. Signo", b: 110, k: 0, n: 7 },
+  { id: "YJ_FbWb_2Eo", t: "két év", a: "Dzsúdló", b: 100, k: 1, n: 6, v: 17.1, o: 172.3, x: 159.6, d: 200 },
+  { id: "kpA6boe_I8k", t: "GYŰLÖLJ", a: "Dzsúdló", b: 111.1, k: 9, n: 3, v: 26.9, o: 216.6, x: 162.4, d: 271 },
+  { id: "GymHfCZ7rIk", t: "OSZTRIGA", a: "DESH", b: 101, k: 0, n: 5, v: 9.4, o: 122.7, d: 127 },
+  { id: "3ORr7sNZpcw", t: "casa de papel", a: "Azahriah", b: 135.1, k: 9, n: 3, v: 13.6, o: 156.4, d: 161 },
+  { id: "T1Oljg9w_M4", t: "figyelj", a: "Azahriah", b: 111, k: 3, n: 6, v: 17.4, o: 154.4, x: 140 },
+  { id: "Fmv0fFS11T0", t: "Toxic", a: "Manuel x Azahriah", e: 192, b: 110.7, k: 0, n: 6, v: 10.7, o: 172.4 },
+  { id: "5Dsh36r0tJ8", t: "GIN TONIC", a: "L.L. Junior x Azahriah", b: 116.1, n: 6, v: 26.2, o: 205.9, d: 208 },
+  { id: "rTFg4XpNhHo", t: "RASTA G", a: "VINI", b: 95.7, k: 4, n: 6, v: 3.8, o: 106, d: 115 },
+  { id: "bcDMMQqOJ4o", t: "3D", a: "VINI", b: 80, k: 2, n: 2 },
   { id: "nb4DFE30axU", t: "Repeta", a: "VINI" },
-  { id: "CqJe1ZLeVkQ", t: "Végezz én velem", a: "VINI", b: 120.9, k: 6 },
-  { id: "poO9TBlBpt8", t: "Gyere be velem", a: "BSW", e: 219, b: 78, k: 11 },
-  { id: "DUQI2gFEQBA", t: "Szavak nélkül", a: "BSW", e: 182 },
-  { id: "pTPjWk4_0D8", t: "Makeup", a: "BSW", b: 78.9, k: 9 },
-  { id: "52VAMjJeni8", t: "Egyedül", a: "BSW", e: 208, b: 100, k: 3 },
-  { id: "9BKB8ohPWHs", t: "VIDÉKI CSAJSZI", a: "T. Danny", e: 190, b: 105, k: 0 },
-  { id: "6alUPsunGKE", t: "SZÍVTIPRÓ", a: "T. Danny", e: 196, b: 113.9, k: 11 },
-  { id: "utTYRXIkPFY", t: "HA ELMEGYEK", a: "T. Danny", e: 208, b: 102, k: 8 },
-  { id: "YpjapBbTb9U", t: "MI BÁNT", a: "T. Danny", b: 88.4 },
-  { id: "ANQ_3ltdnUM", t: "AZ ÉLETEM", a: "T. Danny feat. Szakács Gergő", e: 172, b: 100 },
-  { id: "F2lCqRVRDbQ", t: "WOAH", a: "T. Danny", e: 185, b: 85, k: 0 },
+  { id: "CqJe1ZLeVkQ", t: "Végezz én velem", a: "VINI", b: 120.9, k: 6, n: 3, v: 15.1, o: 158.6, d: 159 },
+  { id: "poO9TBlBpt8", t: "Gyere be velem", a: "BSW", e: 219, b: 78, k: 11, n: 8, v: 1.3, o: 198.2 },
+  { id: "DUQI2gFEQBA", t: "Szavak nélkül", a: "BSW", e: 182, v: 2.2, o: 148.4 },
+  { id: "pTPjWk4_0D8", t: "Makeup", a: "BSW", b: 78.9, k: 9, n: 6 },
+  { id: "52VAMjJeni8", t: "Egyedül", a: "BSW", e: 208, b: 100, k: 3, n: 7 },
+  { id: "9BKB8ohPWHs", t: "VIDÉKI CSAJSZI", a: "T. Danny", e: 190, b: 105, k: 0, n: 3, v: 8.4, o: 165.6 },
+  { id: "6alUPsunGKE", t: "SZÍVTIPRÓ", a: "T. Danny", e: 196, b: 113.9, k: 11, n: 3, v: 22.3, o: 182.5 },
+  { id: "utTYRXIkPFY", t: "HA ELMEGYEK", a: "T. Danny", e: 208, b: 102, k: 8, n: 4, v: 18.5, o: 188.3 },
+  { id: "YpjapBbTb9U", t: "MI BÁNT", a: "T. Danny", b: 88.4, n: 1, v: 23, o: 239.6, d: 270 },
+  { id: "ANQ_3ltdnUM", t: "AZ ÉLETEM", a: "T. Danny feat. Szakács Gergő", e: 172, b: 100, n: 3, v: 9.7, o: 165 },
+  { id: "F2lCqRVRDbQ", t: "WOAH", a: "T. Danny", e: 185, b: 85, k: 0, n: 3, v: 11.4, o: 170.1 },
   { id: "5tQdtTv9XaU", t: "M.I.L.F.", a: "Bruno ft. T. Danny" },
-  { id: "sbXC9Z72I3c", t: "YOGA", a: "T. Danny feat. Manuel", e: 211, b: 98, k: 0 },
-  { id: "HOF3PYjKxm0", t: "Úristen", a: "VALMAR ft. Szikora Robi", b: 96.6, k: 4 },
-  { id: "YM50l4PdEYs", t: "ÉJFÉL", a: "VALMAR x Gáspár Laci", e: 197, b: 115, k: 0 },
-  { id: "M4DsWSSDzb4", t: "Volt pár alkalom", a: "VALMAR x KKevin x L.L. Junior", b: 101 },
-  { id: "jHARv0bySQg", t: "TÚL NAGY FALAT", a: "VALMAR", b: 120 },
-  { id: "jbB2lrl6p2I", t: "DALE", a: "VALMAR", b: 105, k: 0 },
-  { id: "5EefV5IyQLk", t: "Álmatlan esték", a: "VALMAR ft. Nemazalány & Sofi", b: 98 },
-  { id: "FpffEKi4oic", t: "SUZIVAL BALATONON", a: "VALMAR", b: 140.1, k: 4 },
-  { id: "YkWi48K6vTI", t: "TOPSHIT", a: "KKevin ft. Bruno x Spacc", b: 91, k: 4 },
+  { id: "sbXC9Z72I3c", t: "YOGA", a: "T. Danny feat. Manuel", e: 211, b: 98, k: 0, n: 5, v: 8.6, o: 206.1 },
+  { id: "HOF3PYjKxm0", t: "Úristen", a: "VALMAR ft. Szikora Robi", b: 96.6, k: 4, n: 6, v: 5.4, o: 189.6, d: 195 },
+  { id: "YM50l4PdEYs", t: "ÉJFÉL", a: "VALMAR x Gáspár Laci", e: 197, b: 115, k: 0, n: 7, v: 9.3, o: 195.7 },
+  { id: "M4DsWSSDzb4", t: "Volt pár alkalom", a: "VALMAR x KKevin x L.L. Junior", b: 101, n: 6, v: 0, o: 151.9, d: 155 },
+  { id: "jHARv0bySQg", t: "TÚL NAGY FALAT", a: "VALMAR", b: 120, n: 5 },
+  { id: "jbB2lrl6p2I", t: "DALE", a: "VALMAR", b: 105, k: 0, n: 2 },
+  { id: "5EefV5IyQLk", t: "Álmatlan esték", a: "VALMAR ft. Nemazalány & Sofi", b: 98, n: 7, v: 9.1, o: 182.8, d: 184 },
+  { id: "FpffEKi4oic", t: "SUZIVAL BALATONON", a: "VALMAR", b: 140.1, k: 4, n: 8, v: 10.4, o: 153.2, d: 161 },
+  { id: "YkWi48K6vTI", t: "TOPSHIT", a: "KKevin ft. Bruno x Spacc", b: 91, k: 4, n: 4, v: 13.4, o: 151.5, d: 166 },
   { id: "D8vetZeFElo", t: "DEALER", a: "KKevin" },
-  { id: "st1PM7R7FFg", t: "CARTIER", a: "KKevin ft. T. Danny", b: 99 },
-  { id: "Nn4RShBuCzw", t: "Háború", a: "KKevin", b: 97, k: 0 },
-  { id: "lX0QgQ14-zw", t: "60%", a: "KKevin", b: 100 },
-  { id: "VbQd2rnzCsg", t: "GIPSYLAND", a: "VZS", b: 93.9, k: 7 },
-  { id: "TMWPHz10LTw", t: "DANGEROUS", a: "VZS ft. RG", b: 95 },
-  { id: "y0oKZgviE1k", t: "GURULGATOK", a: "VZS", b: 93 },
-  { id: "_G8JIWSk4ZM", t: "VÁRJ MEG", a: "VZS feat. RZMVS", b: 100, k: 3 },
-  { id: "ufMvmBEy6sY", t: "WAZZUP", a: "MAXI x VZS", b: 96, k: 9 },
-  { id: "JHaz-nonEck", t: "JÁRÓKA", a: "VZS feat. RZMVS", b: 95 },
-  { id: "0p2UD1daZiY", t: "Reflektorfény", a: "Sárközi Roland x VZS x Belano", b: 103 },
-  { id: "Q8UuqLAGqHE", t: "NEKEM EZ A FLESS", a: "HENN x Hibrid", b: 97, k: 0 },
-  { id: "5PeqAfmtvuw", t: "SANDELA", a: "HENN", b: 98, k: 4 },
-  { id: "VNyQBzEWhSU", t: "JENNIFER", a: "HENN", b: 90, k: 0 },
-  { id: "SEWzocAKP7c", t: "QUEEN", a: "HENN", b: 100, k: 9 },
+  { id: "st1PM7R7FFg", t: "CARTIER", a: "KKevin ft. T. Danny", b: 99, n: 6, v: 10.7, o: 149.2, d: 151 },
+  { id: "Nn4RShBuCzw", t: "Háború", a: "KKevin", b: 97, k: 0, n: 3, v: 1.6, o: 169.7, d: 174 },
+  { id: "lX0QgQ14-zw", t: "60%", a: "KKevin", b: 100, n: 7, v: 4.5, o: 121.5, d: 125 },
+  { id: "VbQd2rnzCsg", t: "GIPSYLAND", a: "VZS", b: 93.9, k: 7, n: 4 },
+  { id: "TMWPHz10LTw", t: "DANGEROUS", a: "VZS ft. RG", b: 95, n: 6 },
+  { id: "y0oKZgviE1k", t: "GURULGATOK", a: "VZS", b: 93, n: 2, v: 2.4, o: 136.8, d: 147 },
+  { id: "_G8JIWSk4ZM", t: "VÁRJ MEG", a: "VZS feat. RZMVS", b: 100, k: 3, n: 5, v: 11.5, o: 160.5, d: 166 },
+  { id: "ufMvmBEy6sY", t: "WAZZUP", a: "MAXI x VZS", b: 96, k: 9, n: 5, v: 9.7, o: 151.6, d: 159 },
+  { id: "JHaz-nonEck", t: "JÁRÓKA", a: "VZS feat. RZMVS", b: 95, n: 6 },
+  { id: "0p2UD1daZiY", t: "Reflektorfény", a: "Sárközi Roland x VZS x Belano", b: 103, n: 7, v: 12.5, o: 169.6, d: 171 },
+  { id: "Q8UuqLAGqHE", t: "NEKEM EZ A FLESS", a: "HENN x Hibrid", b: 97, k: 0, n: 4, v: 10.5, o: 177.8, d: 180 },
+  { id: "5PeqAfmtvuw", t: "SANDELA", a: "HENN", b: 98, k: 4, n: 3, v: 4.8, o: 166.6, d: 178 },
+  { id: "VNyQBzEWhSU", t: "JENNIFER", a: "HENN", b: 90, k: 0, n: 1 },
+  { id: "SEWzocAKP7c", t: "QUEEN", a: "HENN", b: 100, k: 9, n: 2 },
   { id: "e-QZAKT9gd0", t: "VODKA CIGI", a: "HENN" },
-  { id: "EQ3BeZIgcq8", t: "PARFÜM ILLATA", a: "HENN", b: 130 },
-  { id: "JaG7Oz0XLAU", t: "MIÉRT FÁJ", a: "TIAH", b: 78.5, k: 1 },
-  { id: "yiiAVsxtt90", t: "Faux", a: "TIAH" },
-  { id: "XnQKNCcTTLM", t: "BEBE", a: "TIAH x Filius Dei", b: 105, k: 9 },
-  { id: "ZFxQAInQA50", t: "MEGTEHETEM", a: "TIAH", b: 75, k: 2 },
-  { id: "sNKTJ_lq1P8", t: "PAPAGÁJ", a: "TIAH", b: 120, k: 3 },
-  { id: "NDZBCr30sp0", t: "Túl A Nehezén", a: "TIAH x Filius Dei", b: 96, k: 9 },
-  { id: "ExnXvh8Q5AM", t: "ÚGY FÉLEK", a: "TIAH", b: 132.1, k: 4 },
-  { id: "EFHSSNH6Z-k", t: "Diagram", a: "Manuel", b: 105, k: 1 },
-  { id: "QO-zDh1s6VA", t: "Zombi", a: "Manuel", b: 81.5, k: 4 },
-  { id: "AkzbygVKbRE", t: "Orgonabokor", a: "Manuel", b: 96, k: 1 },
-  { id: "jTvzTFpx0wc", t: "Tiara", a: "Manuel", b: 96, k: 7 },
-  { id: "nCStnm0_ch4", t: "Need U (Puha)", a: "Manuel", b: 110, k: 0 },
-  { id: "pEEieLNJzi4", t: "Vigyázz", a: "Manuel", b: 80, k: 4 },
-  { id: "KARyKIsjjho", t: "Messziről jöttem", a: "Manuel", b: 96, k: 7 },
-  { id: "TDkTGPpqQ9g", t: "220 FELETT", a: "Hundred Sins, NLP", b: 72.4, k: 1 },
-  { id: "_FdWq1c0xZ0", t: "Paparazzo", a: "Marics Peti", b: 82 },
-  { id: "_GzasghMPUc", t: "CSIKK", a: "Marics Peti ft. Blansch", b: 99.9, k: 9 },
-  { id: "Z8ljI8EzBfE", t: "CAPPUCCINO", a: "Bruno x Spacc" },
-  { id: "MRyh18E3JLc", t: "BABY ÉN NEM JÁTSZOM", a: "Bruno x Spacc", b: 87, k: 8 },
-  { id: "FniveJZL1XE", t: "BABY", a: "Bruno x Spacc ft. VALMAR" },
-  { id: "3jzxxPkPM-4", t: "Siss", a: "Bruno x Spacc" },
-  { id: "EePoS6COqYs", t: "AFTERPARTY", a: "Bruno x Mollywood" },
-  { id: "dgAF3uV46jk", t: "MONA LISA", a: "Bruno" },
-  { id: "yHHaBTrdKag", t: "ADIEU", a: "DESH", e: 220, b: 90, k: 0 },
-  { id: "q78aoSM3sTc", t: "NADIEU", a: "DESH" },
-  { id: "V44om7F9CNA", t: "HOW WE DO", a: "DESH", b: 92, k: 2 },
-  { id: "CpzEiqOmXU8", t: "SZEXBOMB", a: "DESH", b: 132.1, k: 9 },
-  { id: "k4pGUkoj2Ik", t: "MULATOZOK", a: "DESH", b: 105, k: 9 },
-  { id: "Slg_u2Eo24k", t: "KISBALU", a: "DESH", b: 110 },
-  { id: "VyJtEMcxSV4", t: "ÁTHÍVHATSZ", a: "DESH", b: 82.5, k: 0 },
-  { id: "FceEZ6y3J0s", t: "MALIBU", a: "DESH", b: 101, k: 6 },
-  { id: "gX5YE9gtGHM", t: "VANAZACIGI", a: "DESH", b: 88, k: 4 },
-  { id: "R3-FBO73hA8", t: "DESHPERADO", a: "DESH", b: 95, k: 9 },
-  { id: "GcE7jVoSo0o", t: "RETRO", a: "DESH", b: 83, k: 4 },
-  { id: "kLJ75fc3yhI", t: "PIASZAG", a: "DESH", b: 95 },
-  { id: "pN8z0PzOX54", t: "WALKIN' A STREET", a: "DESH, Azahriah, Young Fly", b: 80, k: 11 },
-  { id: "VxZr_lMYGQU", t: "ELDORÁDÓ", a: "DESH, Azahriah", b: 95 },
-  { id: "2FAkE0ZuM-U", t: "LESZAROM", a: "Rico ft. T. Danny, DESH", e: 221, b: 96 },
-  { id: "szGeQp5Wk1U", t: "Távol Tőled", a: "Dinero x DESH", b: 94, k: 8 },
-  { id: "Xt1ePCjZokM", t: "KAMAGRA GANG", a: "BSW, KKevin, Lmen Prala, DESH", b: 141.1 },
-  { id: "5pXMh3KQK6Q", t: "pullup", a: "Azahriah x DESH", b: 86.9, k: 6 },
-  { id: "TiyFoqD8GdA", t: "ceremónia", a: "Azahriah x DESH", b: 110, k: 4 },
-  { id: "W30gHpCob2k", t: "felednéd", a: "Azahriah x DESH", b: 98, k: 4 },
-  { id: "kLBPvHovQaY", t: "habibi", a: "Azahriah x DESH", b: 78.5, k: 11 },
-  { id: "HmtCxARmjyw", t: "lóerő", a: "Azahriah x DESH", b: 94, k: 10 },
-  { id: "RPxW_RZVbPo", t: "lost tiki", a: "Azahriah x DESH", b: 98, k: 1 },
-  { id: "M82re6uIrsI", t: "tisztán iszom", a: "Azahriah x DESH", b: 81.5, k: 9 },
-  { id: "MbUwxZmmVao", t: "drogba", a: "Azahriah x DESH", b: 90, k: 1 },
-  { id: "cLFE7B8Cf_A", t: "megmentő", a: "Azahriah x DESH", b: 85, k: 7 },
-  { id: "cCiMVpRh-Kk", t: "béke", a: "Azahriah x DESH ft. Young Fly, Lord Panamo, Copy Con", b: 87, k: 1 },
-  { id: "NLhi0he4_iI", t: "NEXT N GO", a: "VINI x Nagy Bogi", b: 110, k: 0 },
-  { id: "ugTuUirpaSo", t: "Jól leszek újra", a: "Nagy Bogi x DESH", b: 124, k: 9 },
-  { id: "lvSNIKK6r_M", t: "Elég jó", a: "KKevin x L.L. Junior", b: 95, k: 4 },
-  { id: "HhRF_ZlljxY", t: "Hot TopiCC", a: "KKevin feat. VINI", b: 89.1 },
-  { id: "AgW3jegzfAI", t: "HOT A TÉMA", a: "KKevin feat. T. Danny", b: 89.9 },
-  { id: "xrLcztSdU9I", t: "FLESS", a: "RZMVS x KKevin", b: 93, k: 4 },
-  { id: "VE0x8SLUed4", t: "TYSON", a: "Hundred Sins x VINI", b: 80, k: 9 },
-  { id: "NiQgthRNpkM", t: "VIPERA", a: "VINI", b: 114 },
-  { id: "3JYAVSL7Zbc", t: "SZEXFANTOM", a: "Belano x VINI", b: 105 },
-  { id: "h878EHsWiPU", t: "lassabban", a: "Dzsúdló feat. Schoblocher Barbara", b: 85, k: 3 },
-  { id: "dLU6Yz0mMOY", t: "jól vagyok", a: "Dzsúdló", b: 86, k: 8 },
-  { id: "Iw7iwSlBgis", t: "Daddy issues", a: "Dzsúdló", b: 139.9, k: 0 },
-  { id: "e9nd2XiXRUc", t: "második vágány", a: "Dzsúdló", b: 130, k: 3 },
-  { id: "aKYgh0h5BOQ", t: "VIZIPAÓK", a: "BETON.HOFI", b: 98 },
-  { id: "iVkBdnWWalI", t: "INTERREGNUM", a: "BETON.HOFI", e: 134, b: 131.9, k: 1 },
-  { id: "i69fV1oq9gI", t: "DISNEY", a: "BETON.HOFI", b: 77.5 },
-  { id: "xWZM7gI3fcs", t: "VÍZ", a: "Kapitány Máté, SilkSilver, BETON.HOFI, Fiatal Veterán", b: 82 },
-  { id: "9WhMvMH6A8Y", t: "A VÁROS LASSAN ÉBRED", a: "Curtis x HENN", e: 183, b: 102 },
-  { id: "ijBNrxLqEHk", t: "MIT TETTÉL VÉLEM?", a: "HENN", b: 105, k: 1 },
-  { id: "9y_Qf_0inKk", t: "Padka", a: "T. Danny", e: 263, b: 85 },
-  { id: "41wcMx6o6T4", t: "Sephora", a: "T. Danny", b: 120, k: 9 },
-  { id: "K3JETGDvEq8", t: "GET DOWN", a: "VALMAR", b: 95 },
-  { id: "qjxTjYuw9Fk", t: "rosalinda", a: "byealex és a slepp ft. Spacc", b: 93, k: 0 },
-  { id: "zsN6RnYlouM", t: "ALL NIGHT LONG", a: "VZS ft. Jojo, Gani", b: 93, k: 9 },
-  { id: "7G5H1CRoGWc", t: "Csak Téged", a: "Marics Peti", b: 72.4, k: 1 },
-  { id: "0Y9ljM5Fkr4", t: "CIA (Remix)", a: "Marics Peti feat. Dzsindzser, Spacc, szvory", b: 110 },
-  { id: "ccwpcqCwkac", t: "CELICA", a: "Manuel", e: 174, b: 135.1, k: 3 },
-  { id: "K5st3wNjcbw", t: "Mennyország", a: "Lil Frakk, ticiapici", b: 87, k: 11 },
-  { id: "5OA8FKB_DAI", t: "Magnifique", a: "Lil Frakk", b: 101 },
-  { id: "f2206Kwz4SM", t: "BOMBAY", a: "Co Lee & Blaize", b: 105 },
-  { id: "MBYfp5uSVCY", t: "Bohócautó", a: "Carson Coma", b: 111, k: 0 },
-  { id: "zxJGd-5rq8A", t: "SMD", a: "GIAJ", b: 75 },
+  { id: "EQ3BeZIgcq8", t: "PARFÜM ILLATA", a: "HENN", b: 130, n: 4 },
+  { id: "JaG7Oz0XLAU", t: "MIÉRT FÁJ", a: "TIAH", b: 78.5, k: 1, n: 8, v: 0, o: 177.5, d: 188 },
+  { id: "yiiAVsxtt90", t: "Faux", a: "TIAH", v: 7.8, o: 175.9, d: 183 },
+  { id: "XnQKNCcTTLM", t: "BEBE", a: "TIAH x Filius Dei", b: 105, k: 9, n: 3, v: 0, o: 168, d: 173 },
+  { id: "ZFxQAInQA50", t: "MEGTEHETEM", a: "TIAH", b: 75, k: 2, n: 5, v: 10.3, o: 172.6, d: 176 },
+  { id: "sNKTJ_lq1P8", t: "PAPAGÁJ", a: "TIAH", b: 120, k: 3, n: 6 },
+  { id: "NDZBCr30sp0", t: "Túl A Nehezén", a: "TIAH x Filius Dei", b: 96, k: 9, n: 4 },
+  { id: "ExnXvh8Q5AM", t: "ÚGY FÉLEK", a: "TIAH", b: 132.1, k: 4, n: 7 },
+  { id: "EFHSSNH6Z-k", t: "Diagram", a: "Manuel", b: 105, k: 1, n: 5 },
+  { id: "QO-zDh1s6VA", t: "Zombi", a: "Manuel", b: 81.5, k: 4, n: 3, v: 12.2, o: 176.4, d: 192 },
+  { id: "AkzbygVKbRE", t: "Orgonabokor", a: "Manuel", b: 96, k: 1, n: 3, v: 20.3, o: 211.6, d: 216 },
+  { id: "jTvzTFpx0wc", t: "Tiara", a: "Manuel", b: 96, k: 7, n: 4, v: 1, o: 148.1, d: 203 },
+  { id: "nCStnm0_ch4", t: "Need U (Puha)", a: "Manuel", b: 110, k: 0, n: 5, v: 10.5, o: 126.3, d: 154 },
+  { id: "pEEieLNJzi4", t: "Vigyázz", a: "Manuel", b: 80, k: 4, n: 3, v: 11.5, o: 182.9, d: 200 },
+  { id: "KARyKIsjjho", t: "Messziről jöttem", a: "Manuel", b: 96, k: 7, n: 2, v: 10.5, o: 164.1, d: 169 },
+  { id: "TDkTGPpqQ9g", t: "220 FELETT", a: "Hundred Sins, NLP", b: 72.4, k: 1, n: 8 },
+  { id: "_FdWq1c0xZ0", t: "Paparazzo", a: "Marics Peti", b: 82, n: 1 },
+  { id: "_GzasghMPUc", t: "CSIKK", a: "Marics Peti ft. Blansch", b: 99.9, k: 9, n: 2 },
+  { id: "Z8ljI8EzBfE", t: "CAPPUCCINO", a: "Bruno x Spacc", v: 6.6, o: 133, d: 135 },
+  { id: "MRyh18E3JLc", t: "BABY ÉN NEM JÁTSZOM", a: "Bruno x Spacc", b: 87, k: 8, n: 4, v: 12, o: 132.2, d: 136 },
+  { id: "FniveJZL1XE", t: "BABY", a: "Bruno x Spacc ft. VALMAR", v: 0.8, o: 143.1, d: 148 },
+  { id: "3jzxxPkPM-4", t: "Siss", a: "Bruno x Spacc", v: 9.8, o: 158.8, d: 171 },
+  { id: "EePoS6COqYs", t: "AFTERPARTY", a: "Bruno x Mollywood", v: 1.1, o: 133.2, d: 144 },
+  { id: "dgAF3uV46jk", t: "MONA LISA", a: "Bruno", v: 18.8, o: 149.4, d: 174 },
+  { id: "yHHaBTrdKag", t: "ADIEU", a: "DESH", e: 220, b: 90, k: 0, n: 4, v: 2.1, o: 212.5 },
+  { id: "q78aoSM3sTc", t: "NADIEU", a: "DESH", v: 8.2, o: 169.2, d: 179 },
+  { id: "V44om7F9CNA", t: "HOW WE DO", a: "DESH", b: 92, k: 2, n: 3, v: 10.8, o: 135.1, d: 161 },
+  { id: "CpzEiqOmXU8", t: "SZEXBOMB", a: "DESH", b: 132.1, k: 9, n: 5, v: 15.3, o: 114.8, d: 122 },
+  { id: "k4pGUkoj2Ik", t: "MULATOZOK", a: "DESH", b: 105, k: 9, n: 3, v: 3, o: 119.6, d: 143 },
+  { id: "Slg_u2Eo24k", t: "KISBALU", a: "DESH", b: 110, n: 7, v: 17.2, o: 158.2, d: 164 },
+  { id: "VyJtEMcxSV4", t: "ÁTHÍVHATSZ", a: "DESH", b: 82.5, k: 0, n: 3, v: 12.6, o: 144.9, d: 163 },
+  { id: "FceEZ6y3J0s", t: "MALIBU", a: "DESH", b: 101, k: 6, n: 6, v: 18.6, o: 132.4, d: 144 },
+  { id: "gX5YE9gtGHM", t: "VANAZACIGI", a: "DESH", b: 88, k: 4, n: 4, v: 11.2, o: 141.5, d: 156 },
+  { id: "R3-FBO73hA8", t: "DESHPERADO", a: "DESH", b: 95, k: 9, n: 2, v: 19.8, o: 182.1, d: 185 },
+  { id: "GcE7jVoSo0o", t: "RETRO", a: "DESH", b: 83, k: 4, n: 4, v: 49.6, o: 165.6, d: 185 },
+  { id: "kLJ75fc3yhI", t: "PIASZAG", a: "DESH", b: 95, n: 6, v: 19.6, o: 137.1, d: 153 },
+  { id: "pN8z0PzOX54", t: "WALKIN' A STREET", a: "DESH, Azahriah, Young Fly", b: 80, k: 11, n: 3, v: 11.8, o: 188.6, d: 191 },
+  { id: "VxZr_lMYGQU", t: "ELDORÁDÓ", a: "DESH, Azahriah", b: 95, n: 6, v: 18.7, o: 99.5, d: 114 },
+  { id: "2FAkE0ZuM-U", t: "LESZAROM", a: "Rico ft. T. Danny, DESH", e: 221, b: 96, n: 3, v: 9.4, o: 209 },
+  { id: "szGeQp5Wk1U", t: "Távol Tőled", a: "Dinero x DESH", b: 94, k: 8, n: 2 },
+  { id: "Xt1ePCjZokM", t: "KAMAGRA GANG", a: "BSW, KKevin, Lmen Prala, DESH", b: 141.1, n: 5, v: 11.3, o: 166.4, d: 169 },
+  { id: "5pXMh3KQK6Q", t: "pullup", a: "Azahriah x DESH", b: 86.9, k: 6, n: 1, v: 13.5, o: 127.3, d: 156 },
+  { id: "TiyFoqD8GdA", t: "ceremónia", a: "Azahriah x DESH", b: 110, k: 4, n: 4, v: 44.6, o: 222.3, d: 291 },
+  { id: "W30gHpCob2k", t: "felednéd", a: "Azahriah x DESH", b: 98, k: 4, n: 2, v: 9.8, o: 181.4, d: 182 },
+  { id: "kLBPvHovQaY", t: "habibi", a: "Azahriah x DESH", b: 78.5, k: 11, n: 7, v: 0, o: 157.4, d: 161 },
+  { id: "HmtCxARmjyw", t: "lóerő", a: "Azahriah x DESH", b: 94, k: 10, n: 3, v: 20.1, o: 174.9, d: 178 },
+  { id: "RPxW_RZVbPo", t: "lost tiki", a: "Azahriah x DESH", b: 98, k: 1, n: 3, v: 17.5, o: 156.6, d: 171 },
+  { id: "M82re6uIrsI", t: "tisztán iszom", a: "Azahriah x DESH", b: 81.5, k: 9, n: 2, v: 0.1, o: 176, d: 181 },
+  { id: "MbUwxZmmVao", t: "drogba", a: "Azahriah x DESH", b: 90, k: 1, n: 1, v: 10.9, o: 161.5, d: 163 },
+  { id: "cLFE7B8Cf_A", t: "megmentő", a: "Azahriah x DESH", b: 85, k: 7, n: 4, v: 10.9, o: 168.4, d: 174 },
+  { id: "cCiMVpRh-Kk", t: "béke", a: "Azahriah x DESH ft. Young Fly, Lord Panamo, Copy Con", b: 87, k: 1, n: 2, v: 10.1, o: 304.5, d: 315 },
+  { id: "NLhi0he4_iI", t: "NEXT N GO", a: "VINI x Nagy Bogi", b: 110, k: 0, n: 7, v: 11, o: 116, d: 129 },
+  { id: "ugTuUirpaSo", t: "Jól leszek újra", a: "Nagy Bogi x DESH", b: 124, k: 9, n: 5, v: 8.3, o: 147.2, d: 157 },
+  { id: "lvSNIKK6r_M", t: "Elég jó", a: "KKevin x L.L. Junior", b: 95, k: 4, n: 2 },
+  { id: "HhRF_ZlljxY", t: "Hot TopiCC", a: "KKevin feat. VINI", b: 89.1, n: 2, v: 29.6, o: 185.9, d: 186 },
+  { id: "AgW3jegzfAI", t: "HOT A TÉMA", a: "KKevin feat. T. Danny", b: 89.9, n: 6, v: 8.2, o: 115.6, d: 126 },
+  { id: "xrLcztSdU9I", t: "FLESS", a: "RZMVS x KKevin", b: 93, k: 4, n: 5, v: 2.8, o: 169.5, d: 170 },
+  { id: "VE0x8SLUed4", t: "TYSON", a: "Hundred Sins x VINI", b: 80, k: 9, n: 5 },
+  { id: "NiQgthRNpkM", t: "VIPERA", a: "VINI", b: 114, n: 7, v: 7.9, o: 101, d: 111 },
+  { id: "3JYAVSL7Zbc", t: "SZEXFANTOM", a: "Belano x VINI", b: 105, n: 6 },
+  { id: "h878EHsWiPU", t: "lassabban", a: "Dzsúdló feat. Schoblocher Barbara", b: 85, k: 3, n: 5, v: 11.8, o: 191.7, d: 192 },
+  { id: "dLU6Yz0mMOY", t: "jól vagyok", a: "Dzsúdló", b: 86, k: 8, n: 5, v: 11.8, o: 195.2, d: 204 },
+  { id: "Iw7iwSlBgis", t: "Daddy issues", a: "Dzsúdló", b: 139.9, k: 0, n: 6, v: 13.8, o: 182.8, d: 184 },
+  { id: "e9nd2XiXRUc", t: "második vágány", a: "Dzsúdló", b: 130, k: 3, n: 8, v: 15, o: 137.5, d: 139 },
+  { id: "aKYgh0h5BOQ", t: "VIZIPAÓK", a: "BETON.HOFI", b: 98, n: 7, v: 4.1, o: 136.1, d: 137 },
+  { id: "iVkBdnWWalI", t: "INTERREGNUM", a: "BETON.HOFI", e: 134, b: 131.9, k: 1, n: 6, v: 14.2, o: 131.2 },
+  { id: "i69fV1oq9gI", t: "DISNEY", a: "BETON.HOFI", b: 77.5, n: 7, v: 12.3, o: 114.8, d: 128 },
+  { id: "xWZM7gI3fcs", t: "VÍZ", a: "Kapitány Máté, SilkSilver, BETON.HOFI, Fiatal Veterán", b: 82, n: 2 },
+  { id: "9WhMvMH6A8Y", t: "A VÁROS LASSAN ÉBRED", a: "Curtis x HENN", e: 183, b: 102, n: 4 },
+  { id: "ijBNrxLqEHk", t: "MIT TETTÉL VÉLEM?", a: "HENN", b: 105, k: 1, n: 2 },
+  { id: "9y_Qf_0inKk", t: "Padka", a: "T. Danny", e: 263, b: 85, n: 3, v: 0.4, o: 258.1 },
+  { id: "41wcMx6o6T4", t: "Sephora", a: "T. Danny", b: 120, k: 9, n: 5 },
+  { id: "K3JETGDvEq8", t: "GET DOWN", a: "VALMAR", b: 95, n: 4 },
+  { id: "qjxTjYuw9Fk", t: "rosalinda", a: "byealex és a slepp ft. Spacc", b: 93, k: 0, n: 6 },
+  { id: "zsN6RnYlouM", t: "ALL NIGHT LONG", a: "VZS ft. Jojo, Gani", b: 93, k: 9, n: 6 },
+  { id: "7G5H1CRoGWc", t: "Csak Téged", a: "Marics Peti", b: 72.4, k: 1, n: 4 },
+  { id: "0Y9ljM5Fkr4", t: "CIA (Remix)", a: "Marics Peti feat. Dzsindzser, Spacc, szvory", b: 110, n: 8 },
+  { id: "ccwpcqCwkac", t: "CELICA", a: "Manuel", e: 174, b: 135.1, k: 3, n: 4, v: 13.8, o: 173.1 },
+  { id: "K5st3wNjcbw", t: "Mennyország", a: "Lil Frakk, ticiapici", b: 87, k: 11, n: 4 },
+  { id: "5OA8FKB_DAI", t: "Magnifique", a: "Lil Frakk", b: 101, n: 5, v: 18.8, o: 153.7, d: 157 },
+  { id: "f2206Kwz4SM", t: "BOMBAY", a: "Co Lee & Blaize", b: 105, n: 7 },
+  { id: "MBYfp5uSVCY", t: "Bohócautó", a: "Carson Coma", b: 111, k: 0, n: 6, v: 1.9, o: 252.9, d: 262 },
+  { id: "zxJGd-5rq8A", t: "SMD", a: "GIAJ", b: 75, n: 4 },
   { id: "vDt50pN4ogU", t: "SKINNY JEANS", a: "Spacc" },
-  { id: "JLvav6jsnEk", t: "WAY TOO HIGH", a: "KKevin feat. RZMVS", b: 87, k: 0 },
-  { id: "ryJGICsD3uE", t: "TAKE YOUR TIME", a: "KKevin", b: 95, k: 9 },
-  { id: "R5YJ5BvPrVk", t: "BACKWOODS", a: "KKevin feat. Mikee Mykanic", b: 100 },
-  { id: "envQNWuk5dw", t: "VIRGIL ABLOH", a: "KKevin", b: 110 },
-  { id: "ccXXUgwNtDM", t: "GETTÓMILLIOMOS", a: "KKevin feat. L.L. Junior", b: 90, k: 3 },
-  { id: "pyETiW4tfzg", t: "CARRERA", a: "KKevin feat. BELANO", b: 96.1, k: 6 },
-  { id: "IE62yVELgno", t: "JACUZZI", a: "KKevin feat. BSW", b: 100, k: 11 },
-  { id: "jTJTFXNCzVI", t: "TOP G", a: "BETON.HOFI", b: 89.9 },
-  { id: "EzKTuYLVefY", t: "FEGYHOUSE", a: "BETON.HOFI", b: 88 },
-  { id: "Dq0vfahZ2w4", t: "Hazudj még", a: "Vakter Alexandra", b: 120.9, k: 9 },
+  { id: "JLvav6jsnEk", t: "WAY TOO HIGH", a: "KKevin feat. RZMVS", b: 87, k: 0, n: 5, v: 11.2, o: 146.1, d: 158 },
+  { id: "ryJGICsD3uE", t: "TAKE YOUR TIME", a: "KKevin", b: 95, k: 9, n: 6, v: 5.9, o: 132.2, d: 142 },
+  { id: "R5YJ5BvPrVk", t: "BACKWOODS", a: "KKevin feat. Mikee Mykanic", b: 100, n: 7, v: 11.9, o: 165.4, d: 166 },
+  { id: "envQNWuk5dw", t: "VIRGIL ABLOH", a: "KKevin", b: 110, n: 7, v: 9.7, o: 141.4, d: 152 },
+  { id: "ccXXUgwNtDM", t: "GETTÓMILLIOMOS", a: "KKevin feat. L.L. Junior", b: 90, k: 3, n: 5, v: 10.4, o: 191.9, d: 193 },
+  { id: "pyETiW4tfzg", t: "CARRERA", a: "KKevin feat. BELANO", b: 96.1, k: 6, n: 5, v: 20.1, o: 142.9, d: 147 },
+  { id: "IE62yVELgno", t: "JACUZZI", a: "KKevin feat. BSW", b: 100, k: 11, n: 6, v: 2.9, o: 126.3, d: 130 },
+  { id: "jTJTFXNCzVI", t: "TOP G", a: "BETON.HOFI", b: 89.9, n: 1, v: 11.7, o: 178.9, d: 184 },
+  { id: "EzKTuYLVefY", t: "FEGYHOUSE", a: "BETON.HOFI", b: 88, n: 6 },
+  { id: "Dq0vfahZ2w4", t: "Hazudj még", a: "Vakter Alexandra", b: 120.9, k: 9, n: 4 },
 ];
 
 /* ---------- állapot ---------- */
@@ -795,7 +816,7 @@ const freshDeck = (idx) => shuffle(idx).sort((a, b) => lastHeard(TRACKS[a]) - la
 /* A következő szám: véletlen az összeillők közül, nem mindig a legjobban illő (attól lenne egyforma a sorrend).
    Néha szándékosan bármi jöhet, így a ritka tempójú számok is sorra kerülnek, és az adás hangulatot vált. */
 const WILD = 0.2;
-function takeNext(pool, recent) {
+function takeNext(pool, recent, wave = 0) {
   const prev = recent[recent.length - 1];
   const n = Math.min(pool.length, Math.max(30, Math.ceil(pool.length * 0.6)));   // a nemrég hallottak kimaradnak
   const names = recent.slice(-3).map(artistOf);
@@ -809,19 +830,21 @@ function takeNext(pool, recent) {
       if (!m.ok || names.includes(artistOf(tr))) continue;
       let wgt = m.rate === 1 ? 1 : stuck ? 3 : 0.8;
       if (prev.k !== undefined && tr.k !== undefined && keyGap(prev.k, tr.k) <= 1) wgt *= 1.6;
+      if (club) wgt *= waveFit(tr, wave);
       sum += wgt;
       if (Math.random() * sum < wgt) at = j;
     }
   }
   if (at < 0) {
     const m = dj ? Math.max(1, Math.ceil(n / 3)) : n;   // szabad választás a legrégebben hallottakból
-    for (let t = 0; t < 12; t++) { at = Math.floor(Math.random() * m); if (!names.includes(artistOf(TRACKS[pool[at]]))) break; }
+    for (let t = 0; t < 12; t++) { at = Math.floor(Math.random() * m); const c = TRACKS[pool[at]];
+      if (!names.includes(artistOf(c)) && (!dj || !club || Math.random() < waveFit(c, wave) + 0.15)) break; }
   }
   return pool.splice(at, 1)[0];
 }
-function nextFav(recent) {
+function nextFav(recent, wave) {
   if (!favPool.length) favPool = freshDeck(TRACKS.map((_, i) => i).filter((i) => i !== lastFav && FAVORITE.test(TRACKS[i].a) && !bad.has(TRACKS[i].id)));
-  if (favPool.length) lastFav = takeNext(favPool, recent);
+  if (favPool.length) lastFav = takeNext(favPool, recent, wave);
   return lastFav >= 0 ? lastFav : undefined;
 }
 /* Átúsztatás hossza: DJ módban egész taktus. Illő tempónál 4 taktus, egyébként 2, hogy ne ütközzön a két ritmus. */
@@ -830,6 +853,57 @@ function mixLen(out, inc) {
   if (!out || !out.b) return 6;
   let bpm = out.b; while (bpm < 80) bpm *= 2; while (bpm >= 160) bpm /= 2;
   return (blend(out, inc).ok ? 16 : 8) * 60 / bpm;
+}
+/* ---------- A váltás terve ----------
+   v: az ének kezdete, o: az ének vége, x: bulis kiszállás (egy refrén vége), mind mp a videóban; d: az ezekhez tartozó hossz.
+   A cél: a bejövő énekes akkor szólaljon meg, amikor a kimenő elhallgatott, alatta a két zenei rész úszik össze. */
+let club = true;           // Buli mód: a refrén végén vált, a szám közel végén, de nem a kifutó résznél
+const marks = (tr, dur) => !!tr && tr.v !== undefined && (tr.d === undefined || (dur > 0 && Math.abs(tr.d - dur) <= 2));
+const beatOf = (tr) => { let b = (tr && tr.b) || 100; while (b < 80) b *= 2; while (b >= 160) b /= 2; return 60 / b; };
+function plan(out, inc, durOut, durIn, now = 0, skip = 0) {   // skip: 1 = a refrénvégi, 2 = az ének végi pont már elmúlt
+  const end = songEnd(out, durOut);
+  let len = mixLen(out, inc), at = end - len - 0.25, inAt = 0, smart = false;
+  if (!dj || !durOut) return { at, len, inAt, smart };
+  const beat = beatOf(out), mo = marks(out, durOut), mi = marks(inc, durIn);
+  if (mi && club) inAt = Math.max(0, inc.v - 16 * beat);          // hosszú bevezetőből csak az utolsó 4 ütem kell
+  if (!mo || skip > 1) return { at, len, inAt, smart };
+  const useX = club && !skip && out.x !== undefined;
+  const cut = Math.min(end - 0.3, (useX ? out.x : out.o) - (early && out.o > 90 ? early : 0));   // eddig szól a kimenő ének
+  const tail = Math.min(end - 0.3 - cut, useX ? beat : (club ? 4 : 8) * beat);     // ennyi zene mehet még utána
+  // az összeúszás addig tarthat, amíg a bejövő szám még nem énekel
+  let lead = blend(out, inc).ok ? 12 * beat : 6 * beat;
+  if (mi) lead = Math.min(lead, Math.max(beat, (inc.v - inAt) / blend(out, inc).rate - tail));
+  at = Math.max(cut - lead, 0); len = Math.max(1.2, cut + tail - at);
+  if (now > at + 2) return plan(out, inc, durOut, durIn, now, useX ? 1 : 2);   // pl. most oldották fel a telefont
+  return { at, len, inAt, smart: true };
+}
+const durOf = (i, tr) => { try { return current[i] === tr && (players[i].getVideoData() || {}).video_id === tr.id ? players[i].getDuration() || 0 : 0; } catch (_) { return 0; } };
+
+/* ---------- Este íve: a buli hullámokban épül fel, csúcs után rövid levegővétel ----------
+   n: a szám energiája 0–9 (tempó és hangosság) */
+const WAVE = [0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95, 1, 0.9, 0.6];
+const waveFit = (tr, p) => tr.n === undefined ? 0.5 : 0.05 + Math.exp(-Math.pow((tr.n / 9 - WAVE[p % WAVE.length]) / 0.22, 2));
+
+/* ---------- Effekt: ha a két ritmus nem illik össze, egy felívelő suhanás fedi a váltást, ahogy a DJ-k csinálják.
+   Itt helyben állítjuk elő, nem felvétel. */
+let fxOn = true, audio = null, fxNow = null;
+function wakeAudio() {
+  if (!fxOn) return;
+  try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === "suspended") audio.resume(); } catch (_) {}
+}
+function stopFx() { if (fxNow) { try { fxNow.stop(); } catch (_) {} fxNow = null; } }
+function sweep(sec) {
+  if (!fxOn || !audio || audio.state !== "running" || document.hidden) return;
+  stopFx();
+  const t = audio.currentTime, all = sec + 1.2, buf = audio.createBuffer(1, Math.ceil(audio.sampleRate * all), audio.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const src = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain(), top = Math.max(0.0002, 0.07 * master / 100);
+  src.buffer = buf; f.type = "bandpass"; f.Q.value = 1.2;
+  f.frequency.setValueAtTime(300, t); f.frequency.exponentialRampToValueAtTime(7000, t + sec); f.frequency.exponentialRampToValueAtTime(500, t + all);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(top, t + sec); g.gain.exponentialRampToValueAtTime(0.0001, t + all);
+  src.connect(f).connect(g).connect(audio.destination); src.start(t); src.stop(t + all);
+  src.onended = () => { if (fxNow === src) fxNow = null; };
+  fxNow = src;
 }
 function setRate(i, r) { try { players[i].setPlaybackRate(r); } catch (_) {} }
 function refillQueue() {
@@ -841,8 +915,8 @@ function refillQueue() {
   const gap = () => FAV_EVERY - 2 + Math.floor(Math.random() * 3);
   let wait = gap();
   while (others.length) {
-    add(takeNext(others, recent));
-    if (--wait <= 0) { const f = nextFav(recent); if (f !== undefined) add(f); wait = gap(); }
+    add(takeNext(others, recent, queue.length + next.length));
+    if (--wait <= 0) { const f = nextFav(recent, queue.length + next.length); if (f !== undefined) add(f); wait = gap(); }
   }
   queue = queue.concat(next);
 }
@@ -979,6 +1053,13 @@ document.addEventListener("visibilitychange", () => {
   if (fade ? players[fade.to].getPlayerState() !== S.PLAYING : (st === S.ENDED || (wasPlaying && st !== S.PLAYING))) resume();
 });
 
+// a szóló szám és a rá következő közti váltás terve a jelenlegi adatokkal
+function planNow(to = 1 - active) {
+  const out = current[active], inc = trackAt(pos + 1);
+  const durOut = durOf(active, out);
+  return plan(out, inc, durOut, durOf(to, inc), durOut ? players[active].getCurrentTime() : 0);
+}
+
 function onState(i, e) {
   if (!on) return;
   const S = YT.PlayerState;
@@ -995,7 +1076,7 @@ function onState(i, e) {
   // előtöltés: amint a háttérben elindult, megállítjuk az elején – a YouTube tovább pufferel
   if (e.data === S.PLAYING && prep && i === prep.i && !prep.ready && !(fade && fade.to === i)) {
     players[i].pauseVideo();
-    players[i].seekTo(0, true);
+    players[i].seekTo(planNow(i).inAt, true);
     prep.ready = true;
   }
   if (e.data === S.PLAYING && fade && i === fade.to) fade.started = true;
@@ -1013,12 +1094,12 @@ function preload(i, p) {
 
 function setVol(i, v) { try { players[i].setVolume(Math.round(v)); } catch (_) {} }
 
-function startOn(i, tr, vol) {
+function startOn(i, tr, vol, from = 0) {
   current[i] = tr;
   if (i === active) solo = null;
   if (i === active) { lastLoad = performance.now(); played = false; }
   setVol(i, vol); setRate(i, 1);
-  players[i].loadVideoById({ videoId: tr.id });
+  players[i].loadVideoById({ videoId: tr.id, startSeconds: from });
   players[i].playVideo();
   showNow();
 }
@@ -1026,23 +1107,23 @@ function startOn(i, tr, vol) {
 /* ---------- átúsztatás (DJ crossfade) ---------- */
 function beginCrossfade(hard, quick) {
   if (fade || pendingNext) return;
-  const to = 1 - active;
+  const to = 1 - active, pl = planNow(to);
   pos++;
   const tr = trackAt(pos);
   pendingNext = true;
   const from = current[active];
-  let len = hard ? 0.4 : Math.max(0.4, mixLen(from, tr));
+  let len = hard ? 0.4 : Math.max(0.4, pl.len);
   if (quick) len = Math.min(len, 4);   // „Következő” gomb: ne kelljen sokat várni
-  fade = { from: active, to, len, elapsed: 0, started: false, waitSince: performance.now() };
+  fade = { from: active, to, len, smart: pl.smart && !quick && !hard, fx: dj && club && !hard && !blend(from, tr).ok, elapsed: 0, started: false, waitSince: performance.now() };
   if (prep && prep.i === to && prep.p === pos) {
     // már be van töltve → csak az elejéről elindítjuk, nincs várakozás
     current[to] = tr;
     setVol(to, 0);
     try { players[to].unMute(); } catch (_) {}
-    players[to].seekTo(0, true);
+    players[to].seekTo(pl.inAt, true);
     players[to].playVideo();
   } else {
-    startOn(to, tr, 0);
+    startOn(to, tr, 0, hard ? 0 : pl.inAt);
   }
   // a belépő szám felveszi a szóló szám tempóját; a váltás végén visszaáll az eredetire
   if (dj && !hard) setRate(to, blend(from, tr).rate);
@@ -1073,11 +1154,12 @@ function tick() {
 
   if (!fade) {
     if (current[active] && current[active] !== marked && p.getPlayerState() === YT.PlayerState.PLAYING) { marked = current[active]; markPlayed(marked); }
-    const nxt = trackAt(pos + 1), fl = mixLen(current[active], nxt);
-    $("fill").style.width = dur ? Math.min(100, cur / dur * 100) + "%" : "0";
-    $("fadezone").style.width = dur ? Math.min(100, fl / dur * 100) + "%" : "0";
-    $("tCur").textContent = fmt(cur); $("tDur").textContent = fmt(dur);
-    const left = dur - cur;
+    const nxt = trackAt(pos + 1), pl = planNow(), fl = pl.len;
+    const stop = dur ? Math.min(dur, pl.at + fl) : 0;   // eddig szól nálunk ez a szám
+    $("fill").style.width = stop ? Math.min(100, cur / stop * 100) + "%" : "0";
+    $("fadezone").style.width = stop ? Math.min(100, fl / stop * 100) + "%" : "0";
+    $("tCur").textContent = fmt(cur); $("tDur").textContent = fmt(stop);
+    const left = dur - cur, wait = pl.at - cur;
     // frissen betöltött számnál a YouTube még egy pillanatig a régi időt adja vissza
     if (now - lastLoad < 2000) { $("xfadeTxt").textContent = "Indul a szám…"; return; }
     // 10 percnél hosszabb videó (koncertfilm, mix) nem rádióba való → tovább
@@ -1089,19 +1171,24 @@ function tick() {
       return;
     }
     // időben elkezdjük a háttérben betölteni a következő számot (lassú netnél is kész lesz)
-    if (!prep && dur > 20 && left <= fl + LEAD) preload(1 - active, pos + 1);
-    if (dur > 20 && left <= fl + 0.25 && p.getPlayerState() === YT.PlayerState.PLAYING) beginCrossfade(false);
-    else if (dur > 0 && left > fl) {
+    if (!prep && dur > 20 && wait <= LEAD) preload(1 - active, pos + 1);
+    if (dur > 20 && wait <= 0 && p.getPlayerState() === YT.PlayerState.PLAYING) beginCrossfade(false);
+    else if (dur > 0 && wait > 0) {
       const m = blend(current[active], nxt);
       const how = dj && m.ok ? ", egy tempóban" : "";
-      $("xfadeTxt").innerHTML = "<strong>" + esc(nxt.t) + "</strong> jön " + fmt(left - fl) + " múlva" + how;
+      $("xfadeTxt").innerHTML = "<strong>" + esc(nxt.t) + "</strong> jön " + fmt(wait) + " múlva" + how;
     }
   } else if (fade.started) {
     // csak akkor haladunk, amikor a bejövő szám ténylegesen szól (ha megakad, a keverés is vár)
-    if (players[fade.to].getPlayerState() === YT.PlayerState.PLAYING) fade.elapsed += dt;
+    if (players[fade.to].getPlayerState() === YT.PlayerState.PLAYING) {
+      if (fade.fx) { fade.fx = false; if (fade.len > 1.5) sweep(fade.len * 0.6); }
+      fade.elapsed += dt;
+    }
     // lágy be- és kilépés, gyors csere középen; egyenletes teljesítmény, nincs hanglyuk
     const x = Math.min(1, fade.elapsed / (fade.len * 1000)), s = x * x * (3 - 2 * x);
-    const vOut = Math.cos(s * Math.PI / 2), vIn = Math.sin(s * Math.PI / 2);
+    // ha tudjuk, meddig énekel a kimenő, addig nem halkítjuk, csak a legvégén
+    const y = fade.smart ? Math.max(0, (x - 0.35) / 0.65) : x, q = y * y * (3 - 2 * y);
+    const vOut = Math.cos(q * Math.PI / 2), vIn = Math.sin(s * Math.PI / 2);
     setVol(fade.from, master * vOut); setVol(fade.to, master * vIn);
     slots[fade.to].style.opacity = s; slots[fade.from].style.opacity = 1 - s * 0.999;
     slots[fade.to].style.zIndex = 2; slots[fade.from].style.zIndex = 1;
@@ -1123,6 +1210,8 @@ function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 /* ---------- kijelzők ---------- */
 function showNow() {
   const tr = fade ? current[fade.from] : current[active];
+  $("lights").classList.toggle("on", !!(on && dj && club));
+  if (tr) { $("lights").style.setProperty("--beat", (beatOf(tr) * 2).toFixed(2) + "s"); $("lights").style.setProperty("--hue", 180 + (tr.k || 0) * 14); }
   $("nowTitle").textContent = tr && on ? tr.t : "Adásra kész";
   $("nowArtist").textContent = tr && on ? tr.a : "\u00a0";
   document.title = tr && on ? tr.t + " · bencewebdev rádió" : "bencewebdev rádió";
@@ -1149,10 +1238,12 @@ $("power").addEventListener("click", () => {
   $("skip").disabled = !on;
   $("idle").hidden = on;
   if (on) {
+    wakeAudio();
     if (marked) { queue.length = Math.min(queue.length, pos + 1); pos++; favPool = []; }   // újra bekapcsolva új sorrend jön
     slots[active].style.opacity = 1; slots[1 - active].style.opacity = 0;
     startOn(active, trackAt(pos), master);
   } else {
+    stopFx();
     players.forEach((p) => { try { p.stopVideo(); } catch (_) {} });
     if (fade) { active = fade.to; fade = null; pendingNext = false; }
     prep = null; stallSince = 0; wasPlaying = false; $("resume").hidden = true;
@@ -1225,9 +1316,10 @@ function showSettings() {
   $("fade").value = fadeLen; $("fadeOut").textContent = dj ? "DJ" : fadeLen ? fadeLen + " mp" : "nincs";
   $("early").value = early; $("earlyOut").textContent = early ? "−" + early + " mp" : "ki";
   $("dj").checked = dj;
+  $("lights").classList.toggle("on", !!(on && dj && club)); $("club").checked = club; $("fx").checked = fxOn; $("club").disabled = $("fx").disabled = !dj;
 }
 const saved = (k, max, def) => { const v = store.get(k); return v !== null && +v >= 0 && +v <= max ? +v : def; };
-master = saved("vol", 100, 80); fadeLen = saved("fade", 30, 8); early = saved("early", 30, 0); dj = store.get("dj") !== "0";
+master = saved("vol", 100, 80); fadeLen = saved("fade", 30, 8); early = saved("early", 30, 0); dj = store.get("dj") !== "0"; club = store.get("club") !== "0"; fxOn = store.get("fx") !== "0";
 showSettings();
 // a sor hátralévő részét újrarakjuk, a már előtöltött következő szám marad
 function reshuffle() { queue.length = Math.min(queue.length, pos + (prep || !fade ? 2 : 1)); favPool = []; renderQueue(); }
@@ -1240,6 +1332,9 @@ $("fade").addEventListener("input", (e) => {   // kézi hossz = a DJ keverés ki
 });
 $("early").addEventListener("input", (e) => { early = +e.target.value; store.set("early", early); showSettings(); });
 $("dj").addEventListener("change", (e) => { dj = e.target.checked; store.set("dj", dj ? "1" : "0"); showSettings(); reshuffle(); });
+
+$("club").addEventListener("change", (e) => { club = e.target.checked; store.set("club", club ? "1" : "0"); showSettings(); reshuffle(); });
+$("fx").addEventListener("change", (e) => { fxOn = e.target.checked; store.set("fx", fxOn ? "1" : "0"); if (fxOn) wakeAudio(); else stopFx(); });
 
 /* ---------- világos / sötét mód ---------- */
 function applyTheme(t) {
