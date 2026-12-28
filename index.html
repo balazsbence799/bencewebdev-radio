@@ -147,12 +147,17 @@ body.pocket .chan { color: #aaa; }
   padding-bottom: max(28px, env(safe-area-inset-bottom, 0px)); color: #777; font: 500 13px var(--font);
   touch-action: manipulation; user-select: none; -webkit-user-select: none; }
 /* klubfények: lassan, két ütésenként lélegző fény a lejátszó mögött, nem villog */
+.crowd { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.crowd b { color: var(--text); font-weight: 600; }
+header h1 { white-space: nowrap; }
+@media (max-width: 480px) { header { gap: 8px; } header h1 { font-size: 17px; } .lamp { font-size: 12px; gap: 5px; white-space: nowrap; } .crowd { gap: 4px; } }
+@media (max-width: 480px) { .crowd .word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 .stage { position: relative; min-width: 0; isolation: isolate; }
 .lights { position: absolute; inset: -26px; z-index: -1; border-radius: 48px; opacity: 0; pointer-events: none; filter: blur(34px); transition: opacity 1.2s;
   background: conic-gradient(from 40deg, var(--accent), hsl(var(--hue, 265) 85% 58%), hsl(calc(var(--hue, 265) + 70) 85% 55%), var(--accent)); }
 .lights.on { opacity: .5; animation: breathe var(--beat, 1.2s) ease-in-out infinite alternate; }
 @keyframes breathe { from { transform: scale(.975); } to { transform: scale(1.02); } }
-@media (max-width: 860px) { .lights { inset: -22px -14px; } }
+@media (max-width: 1180px) { .lights { inset: -22px -5px; } }
 body.pocket .lights { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .lights.on { animation: none; }
@@ -164,6 +169,9 @@ body.pocket .lights { display: none; }
   <header>
     <h1>bencewebdev rádió</h1>
     <span class="lamp" id="lamp">Kikapcsolva</span>
+    <span class="crowd" id="crowd" role="status" hidden>
+      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.500"/><rect x="17" y="14" width="4" height="6" rx="1.500"/></svg><b id="crowdN">1</b><span class="word">hallgató</span>
+    </span>
     <button class="icon" id="theme" type="button" aria-label="Világos vagy sötét mód">
       <svg class="moon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.500Z"/></svg>
       <svg class="sun" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.900l1.4 1.400M17.7 17.700l1.4 1.400M4.9 19.100l1.4-1.400M17.7 6.300l1.4-1.4"/></svg>
@@ -831,6 +839,7 @@ function takeNext(pool, recent, wave = 0) {
       let wgt = m.rate === 1 ? 1 : stuck ? 3 : 0.8;
       if (prev.k !== undefined && tr.k !== undefined && keyGap(prev.k, tr.k) <= 1) wgt *= 1.6;
       if (club) wgt *= waveFit(tr, wave);
+      if ((tr.q & 1) && (prev.q & (club && prev.x !== undefined ? 2 : 4))) wgt *= 2.2;   // ütemre illeszthető pár
       sum += wgt;
       if (Math.random() * sum < wgt) at = j;
     }
@@ -1297,6 +1306,7 @@ $("power").addEventListener("click", () => {
     $("xfadeTxt").textContent = "";
   }
   $("pocket").disabled = !on;
+  crowd.changed();
   if (!on) leavePocket();
   keepAwake();
   showNow(); renderQueue();
@@ -1381,6 +1391,55 @@ $("dj").addEventListener("change", (e) => { dj = e.target.checked; store.set("dj
 
 $("club").addEventListener("change", (e) => { club = e.target.checked; store.set("club", club ? "1" : "0"); showSettings(); reshuffle(); });
 $("fx").addEventListener("change", (e) => { fxOn = e.target.checked; store.set("fx", fxOn ? "1" : "0"); if (fxOn) wakeAudio(); else stopFx(); });
+
+/* ---------- hány helyen szól most a rádió ----------
+   Saját szerver nélkül: két nyilvános MQTT-üzenőre jelentkezünk be véletlen, névtelen azonosítóval, és amíg szól a rádió,
+   időnként jelzünk. Aki jelzett az utóbbi időben, az hallgatja. Ha az egyik üzenő kiesik, a másikkal is működik. */
+const crowd = (() => {
+  const TOPIC = "bencewebdev-radio/v1/hallgatok", BEAT = 20000, GONE = 75000;
+  const me = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
+  const enc = new TextEncoder(), dec = new TextDecoder(), seen = new Map(), socks = [];
+  const str = (t) => { const b = enc.encode(t); return [b.length >> 8, b.length & 255, ...b]; };
+  const pack = (type, body) => { const l = []; let n = body.length; do { l.push((n & 127) | (n > 127 ? 128 : 0)); n >>= 7; } while (n); return new Uint8Array([type, ...l, ...body]); };
+  const say = (t) => socks.forEach((s) => { if (s.ok && s.ws.readyState === 1) s.ws.send(pack(0x30, [...str(TOPIC), ...enc.encode(t)])); });
+  function show() {
+    const t = Date.now(); seen.forEach((at, id) => { if (t - at > GONE) seen.delete(id); });
+    const n = seen.size + (on ? 1 : 0);
+    $("crowdN").textContent = n; $("crowd").hidden = !n;
+    $("crowd").title = n + " helyen szól most a rádió";
+  }
+  let soon = 0;
+  function hear(t) {
+    const m = /^([+\-?])([0-9a-f]{16})$/.exec(t); if (!m || m[2] === me) return;
+    if (m[1] === "-") seen.delete(m[2]);
+    else if (m[1] === "+") { if (seen.size < 5000) seen.set(m[2], Date.now()); }
+    else if (on && !soon) soon = setTimeout(() => { soon = 0; if (on) say("+" + me); }, Math.random() * 1200);   // új látogató kérdezi, ki van itt
+    show();
+  }
+  function link(s) {
+    let ws; try { ws = new WebSocket(s.url, "mqtt"); } catch (_) { return; }
+    s.ws = ws; s.ok = false; ws.binaryType = "arraybuffer"; let buf = new Uint8Array(0);
+    ws.onopen = () => ws.send(pack(0x10, [...str("MQTT"), 4, 0x06, 0, 60, ...str("bw" + me), ...str(TOPIC), ...str("-" + me)]));   // ha megszakad, az üzenő kijelent
+    ws.onmessage = (e) => {
+      const a = new Uint8Array(buf.length + e.data.byteLength); a.set(buf); a.set(new Uint8Array(e.data), buf.length); buf = a;
+      for (;;) {
+        let n = 0, k = 1, sh = 0; if (buf.length < 2) return;
+        for (;;) { if (k >= buf.length) return; const b = buf[k++]; n |= (b & 127) << sh; sh += 7; if (!(b & 128)) break; if (sh > 21) { ws.close(); return; } }
+        if (buf.length < k + n) return;
+        const type = buf[0] >> 4, d = buf.slice(k, k + n); buf = buf.slice(k + n);
+        if (type === 2) { if (d[1] !== 0) { ws.close(); return; } ws.send(pack(0x82, [0, 1, ...str(TOPIC), 0])); }
+        else if (type === 9) { s.ok = true; s.wait = 5000; say("?" + me); if (on) say("+" + me); }
+        else if (type === 3) hear(dec.decode(d.slice(2 + (d[0] << 8 | d[1]))));
+      }
+    };
+    ws.onclose = () => { s.ok = false; s.wait = Math.min(120000, (s.wait || 5000) * 2); setTimeout(() => link(s), s.wait); };
+  }
+  ["wss://broker.emqx.io:8084/mqtt", "wss://broker.hivemq.com:8884/mqtt"].forEach((url) => { const s = { url }; socks.push(s); link(s); });
+  setInterval(() => { if (on) say("+" + me); else socks.forEach((s) => { if (s.ok && s.ws.readyState === 1) s.ws.send(new Uint8Array([0xC0, 0])); }); show(); }, BEAT);
+  addEventListener("pagehide", () => { if (on) say("-" + me); });
+  addEventListener("pageshow", (e) => { if (e.persisted && on) say("+" + me); });
+  return { changed() { say((on ? "+" : "-") + me); show(); }, get count() { return seen.size + (on ? 1 : 0); }, get up() { return socks.map((s) => !!s.ok); } };
+})();
 
 /* ---------- világos / sötét mód ---------- */
 function applyTheme(t) {
