@@ -865,7 +865,7 @@ function mixLen(out, inc) {
 }
 /* ---------- A váltás terve ----------
    v: az ének kezdete, o: az ének vége, x: bulis kiszállás (egy refrén vége), mind mp a videóban; d: az ezekhez tartozó hossz.
-   A cél: a bejövő énekes akkor szólaljon meg, amikor a kimenő elhallgatott, alatta a két zenei rész úszik össze. */
+   A cél: a kimenő a kiszállási pont körül ússzon ki, miközben alatta a következő zene már szól. */
 let club = true;           // Buli mód: a refrén végén vált, a szám közel végén, de nem a kifutó résznél
 const startOf = (tr) => (tr && tr.s) || 0;   // s: itt kezdődik a zene, előtte csak jelenet vagy beszéd van a klipben
 const beatOf = (tr) => { let b = (tr && tr.b) || 100; while (b < 80) b *= 2; while (b >= 160) b /= 2; return 60 / b; };
@@ -876,35 +876,36 @@ function entryOf(tr) {   // itt szálljon be a szám: két ütéssel az ütem in
 /* q: melyik pont esik mérten egy ütésre (1 = g, 2 = x, 4 = o). Ahol mindkét szám ütése ismert, ütemre illesztünk:
    a bejövő szám PRE mp-cel előbb, némán elindul, és addig igazítjuk, amíg az ütései fedik a kimenőét. */
 const PRE = 3.5;
+const MIX_SYNC = 16, MIX_FREE = 12;   // ennyi ideig szóljon együtt a két zene (mp): ütemre illesztve, illetve anélkül
 function plan(out, inc, durOut, durIn, now = 0, skip = 0) {   // skip: 1 = a refrénvégi, 2 = az ének végi pont már elmúlt
   const end = songEnd(out, durOut), bl = blend(out, inc), rate = bl.rate, beat = beatOf(out);
   let len = mixLen(out, inc), at = end - len - 0.25, inAt = entryOf(inc);
-  const plain = () => ({ at, len, inAt, begin: at, smart: false, drop: 0, sync: null });
+  const plain = () => ({ at, len, inAt, begin: at, smart: false, sync: null });
   if (!dj || !durOut) return plain();
   const fits = (tr, dur) => tr.d === undefined || (dur > 0 && Math.abs(tr.d - dur) <= 2);
   const mo = out.o !== undefined && fits(out, durOut) && skip < 2, mi = !!inc && inc.v !== undefined && fits(inc, durIn), hit = !!inc && inc.g !== undefined;
   if (!hit && mi && club) inAt = Math.max(inAt, inc.v - 8 * beat);   // nincs mért ütem: az ének előtti két ütemtől
   if (!mo && !hit) return plain();
   const useX = mo && club && !skip && out.x !== undefined;
-  // cut: eddig szól teljes erővel a kimenő; tail: ennyi zene mehet még utána elhalkulva
+  // cut: a kimenő kiszállási pontja; tail: ennyi zene mehet még utána elhalkulva
   let cut = !mo ? end - 0.3 - 4 * beat : useX ? out.x : out.o;
   if (mo && early && out.o > 90) cut -= Math.round(early / beat) * beat;
   cut = Math.min(cut, end - 0.3);
   const beats = hit && !isIOS && !!((inc.q || 0) & 1) && mo && !!((out.q || 0) & (useX ? 2 : 4));
-  // illő tempónál tovább szólhatnak együtt, de csak addig, amíg az ütések nem csúsznak szét
-  const slip = bl.ok ? tempoGap(out.b, inc.b * rate) * Math.LN2 : 1;
-  const tail = Math.min(end - 0.3 - cut, useX ? beat : (beats && bl.ok ? Math.max(4, Math.min(8, Math.floor(0.09 / Math.max(slip, 0.001)))) : bl.ok ? 4 : 2) * beat);
-  let lead;
-  if (hit) lead = (inc.g - inAt) / rate;       // a bejövő üteme pontosan a váltás pillanatában indul be
-  else {
-    lead = bl.ok ? 12 * beat : 6 * beat;
-    if (mi) lead = Math.min(lead, Math.max(beat, (inc.v - inAt) / rate - tail));
-  }
-  at = Math.max(cut - lead, 0); len = Math.max(1.2, cut + tail - at);
+  /* Hosszú átkeverés: a bejövő zene már a kimenő alatt elindul, egy ideig mindkettő szól, aztán a kimenő lassan kiúszik.
+     A felhasználó kérése: lassú legyen, ne hirtelen. */
+  const both = Math.round((beats && bl.ok ? MIX_SYNC : MIX_FREE) / beat);
+  const tail = Math.max(0, Math.min(end - 0.3 - cut, both * beat * 0.45));
+  const before = Math.max(2, Math.round(both - tail / beat));   // ennyi ütés szól együtt a kiszállási pontig
+  const lead = hit ? (inc.g - inAt) / rate : 0, ref = cut - before * beat;   // ref: itt indul be a bejövő üteme
+  at = Math.max(ref - lead, 0); len = Math.max(1.2, cut + tail - at);
   if (mo && now > at + 2) return plan(out, inc, durOut, durIn, now, useX ? 1 : 2);   // pl. most oldották fel a telefont
+  if (now > at) len = Math.max(1.2, cut + tail - now);   // késve indul: a kimenő végéig érjen össze
   const pre = beats ? Math.min(PRE, inAt / rate) : 0, ok = pre > 1.2;                 // van-e elég hely a néma igazításhoz
+  // az ütéseket az együtt szóló rész közepén hozzuk fedésbe, így az elején és a végén is kicsi az eltérés
+  const bi = beatOf(inc), half = Math.round((before * beat + tail) / 2 / beat) * beat;
   return { at, len, inAt: ok ? inAt - pre * rate : inAt, begin: ok ? at - pre : at, smart: true,
-    drop: hit ? Math.min(0.8, Math.max(0.12, lead / len)) : 0, sync: ok ? { cut, g: inc.g, rate, at } : null };
+    sync: ok ? { cut: ref + half, g: inc.g + Math.round(half * rate / bi) * bi, rate, at } : null };
 }
 /* Néma igazítás: a két lejátszó órája alapján rövid gyorsítással vagy lassítással fedésbe hozza az ütéseket. */
 function align(f, now) {
@@ -1162,8 +1163,8 @@ function beginCrossfade(hard, quick) {
   pendingNext = true;
   const from = current[active];
   let len = hard ? 0.4 : Math.max(0.4, pl.len);
-  if (quick) len = pl.drop ? Math.max(1.6, pl.drop * pl.len * 1.6) : Math.min(len, 4);   // „Következő” gomb: ne kelljen sokat várni
-  fade = { from: active, to, len, smart: pl.smart && !quick && !hard, drop: hard ? 0 : pl.drop, sync: hard || quick ? null : pl.sync, quick, fx: dj && club && !hard && !blend(from, tr).ok, elapsed: 0, started: false, waitSince: performance.now() };
+  if (quick) len = Math.min(len, 6);   // „Következő” gomb: ne kelljen sokat várni
+  fade = { from: active, to, len, smart: pl.smart && !hard, sync: hard || quick ? null : pl.sync, quick, fx: dj && club && !hard && !blend(from, tr).ok, elapsed: 0, started: false, waitSince: performance.now() };
   if (prep && prep.i === to && prep.p === pos) {
     // már be van töltve → csak az elejéről elindítjuk, nincs várakozás
     current[to] = tr;
@@ -1235,14 +1236,14 @@ function tick() {
         const t = players[fade.from].getCurrentTime();
         if (p.getPlayerState() !== YT.PlayerState.ENDED && t < fade.sync.at) fade.elapsed = -dt;
       }
-      if (fade.fx && fade.elapsed >= 0) { fade.fx = false; if (fade.len > 1.5) sweep(fade.len * (fade.drop || 0.6)); }
+      if (fade.fx && fade.elapsed >= 0) { fade.fx = false; if (fade.len > 1.5) sweep(fade.len * 0.5); }
       fade.elapsed += dt;
     }
     // lágy be- és kilépés; egyenletes teljesítmény, nincs hanglyuk
     const soft = (z) => { z = Math.min(1, Math.max(0, z)); return z * z * (3 - 2 * z); };
-    const x = Math.max(0, Math.min(1, fade.elapsed / (fade.len * 1000))), d = fade.quick && fade.drop ? 0.62 : fade.drop;
-    // d: az ütem indulása a váltáson belül. Addigra a bejövő teljes erővel szól, a kimenő csak ekkor kezd elhalkulni.
-    const s = soft(d ? x / d : x), q = soft(d ? (x - d * 0.75) / (1 - d * 0.75) : fade.smart ? (x - 0.35) / 0.65 : x);
+    const x = Math.max(0, Math.min(1, fade.elapsed / (fade.len * 1000)));
+    // a bejövő fokozatosan felúszik, középen mindkettő szól, utána a kimenő lassan elhalkul
+    const s = soft(fade.smart ? x / 0.6 : x), q = soft(fade.smart ? (x - 0.35) / 0.65 : x);
     const vOut = Math.cos(q * Math.PI / 2), vIn = Math.sin(s * Math.PI / 2);
     setVol(fade.from, full(fade.from) * vOut); setVol(fade.to, full(fade.to) * vIn);
     slots[fade.to].style.opacity = s; slots[fade.from].style.opacity = 1 - s * 0.999;
