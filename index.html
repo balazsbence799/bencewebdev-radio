@@ -185,6 +185,7 @@ body.pocket .lights { display: none; }
       <div class="screen">
         <div class="slot" id="slotA"><div id="playerA"></div></div>
         <div class="slot" id="slotB" style="opacity:0"><div id="playerB"></div></div>
+        <div class="slot" id="slotC" style="opacity:0;pointer-events:none" aria-hidden="true"><div id="playerC"></div></div>
         <button class="idle" id="idle" type="button">
           <strong>Friss magyar rap és pop</strong>
           <span>Koppints, és szól a rádió</span>
@@ -839,7 +840,7 @@ function takeNext(pool, recent, wave = 0) {
       let wgt = m.rate === 1 ? 1 : stuck ? 3 : 0.8;
       if (prev.k !== undefined && tr.k !== undefined && keyGap(prev.k, tr.k) <= 1) wgt *= 1.6;
       if (club) wgt *= waveFit(tr, wave);
-      if ((tr.q & 1) && (prev.q & (club && prev.x !== undefined ? 2 : 4))) wgt *= 2.2;   // ütemre illeszthető pár
+      if ((tr.q & 1) && (prev.q & (club && prev.x !== undefined ? 2 : 4))) wgt *= 4;   // ütemre illeszthető pár
       sum += wgt;
       if (Math.random() * sum < wgt) at = j;
     }
@@ -899,6 +900,9 @@ function plan(out, inc, durOut, durIn, now = 0, skip = 0) {   // skip: 1 = a ref
   const before = Math.max(2, Math.round(both - tail / beat));   // ennyi ütés szól együtt a kiszállási pontig
   const lead = hit ? (inc.g - inAt) / rate : 0, ref = cut - before * beat;   // ref: itt indul be a bejövő üteme
   at = Math.max(ref - lead, 0); len = Math.max(1.2, cut + tail - at);
+  const loopable = canLoop && mo && !!((out.q || 0) & 6);   // csak ott ismétlünk, ahol a tempó mérten pontos
+  const dr = hit && !isIOS ? dropPlan(out, inc, cut, end, rate, beat, loopable) : null;
+  if (dr && now <= dr.at + 2) return dr;
   if (mo && now > at + 2) return plan(out, inc, durOut, durIn, now, useX ? 1 : 2);   // pl. most oldották fel a telefont
   if (now > at) len = Math.max(1.2, cut + tail - now);   // késve indul: a kimenő végéig érjen össze
   const pre = beats ? Math.min(PRE, inAt / rate) : 0, ok = pre > 1.2;                 // van-e elég hely a néma igazításhoz
@@ -906,6 +910,28 @@ function plan(out, inc, durOut, durIn, now = 0, skip = 0) {   // skip: 1 = a ref
   const bi = beatOf(inc), half = Math.round((before * beat + tail) / 2 / beat) * beat;
   return { at, len, inAt: ok ? inAt - pre * rate : inAt, begin: ok ? at - pre : at, smart: true,
     sync: ok ? { cut: ref + half, g: inc.g + Math.round(half * rate / bi) * bi, rate, at } : null };
+}
+/* Klubos váltás, a felhasználó példavideói alapján: a kimenő fokozatosan visszahúzódik, a bejövő már szól alatta,
+   majd a bejövő egy ütemhatáron, pontosan a kiszállási ponton teljes erővel beszáll (drop). */
+const BUILD = 14;                                       // a felépítés hossza (mp), ha van elég zene hozzá
+let canLoop = false;                                    // van-e segédlejátszó az ismétléshez (csak gépen)
+function dropPlan(out, inc, cut, end, rate, beat, loopable) {
+  const bi = beatOf(inc), from = Math.max(startOf(inc), 1.5 * rate);    // 1,5 mp a néma igazításhoz kell
+  let g = inc.g;
+  while ((g - from) / rate < 8) g += 8 * bi;            // rövid bevezetőnél két ütemmel később, de mindig ütemhatáron
+  const build = Math.min(BUILD, (g - from) / rate, cut - 20), tail = Math.max(0.3, Math.min(end - 0.3 - cut, 8 * beat));
+  if (build < 6) return null;
+  // ismétlés: a kimenő utolsó nyolc üteme még egyszer vagy kétszer lemegy, a drop ennyivel később jön
+  const L = 8 * beat, n = loopable ? Math.min(2, Math.floor((build - 1.5) / L)) : 0, drop = cut + n * L, at = drop - build;
+  const pre = Math.min(PRE, (g - build * rate) / rate);
+  return { at, len: build + tail, inAt: Math.max(0, g - (build + pre) * rate), begin: at - pre, smart: true, drop: build, loop: n ? { cut, L, n } : null, sync: { cut: drop, g, rate, at } };
+}
+/* Hangerő a dropos váltásban; t: mp a drophoz képest, build: a felépítés, tail: a lecsengés hossza */
+function dropVol(t, build, tail) {
+  const soft = (z) => { z = Math.min(1, Math.max(0, z)); return z * z * (3 - 2 * z); };
+  const u = 1 + t / build, hit = soft((t + 0.15) / 0.2);
+  const vIn = 0.42 * soft(u / 0.35) + 0.18 * soft((u - 0.5) / 0.5), vOut = 1 - 0.5 * soft((u - 0.4) / 0.6);
+  return { vIn: vIn + (1 - vIn) * hit, vOut: t < 0 ? vOut * (1 - 0.4 * hit) : 0.3 * (1 - soft(t / Math.max(0.3, tail))) };
 }
 /* Néma igazítás: a két lejátszó órája alapján rövid gyorsítással vagy lassítással fedésbe hozza az ütéseket. */
 function align(f, now) {
@@ -970,11 +996,21 @@ function trackAt(p) { while (queue.length <= p + 6) refillQueue(); return TRACKS
 function fmt(s) { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
 
 /* ---------- YouTube API ---------- */
+const wantsLoop = !isMobile && !isIOS && window.matchMedia("(pointer: fine)").matches;
 const tag = document.createElement("script");
 tag.src = "https://www.youtube.com/iframe_api";
 document.head.appendChild(tag);
 
 window.onYouTubeIframeAPIReady = function () {
+  if (wantsLoop) helper = new YT.Player("playerC", {
+    width: "100%", height: "100%",
+    playerVars: { playsinline: 1, rel: 0, modestbranding: 1, controls: 0, disablekb: 1, iv_load_policy: 3, origin: location.origin },
+    events: {
+      onReady: () => { canLoop = true; },
+      onError: () => { helperId = ""; },
+      onStateChange: (e) => { if (e.data === YT.PlayerState.PLAYING && helperId && !helperParked && !lp) { helper.pauseVideo(); helperParked = true; } },
+    },
+  });
   ["playerA", "playerB"].forEach((el, i) => {
     players[i] = new YT.Player(el, {
       width: "100%", height: "100%",
@@ -1014,6 +1050,7 @@ function onPlayerError(i, e) {
 function hardNext() {
   if (!fade) pos++;        // félbemaradt váltásnál a pos már a bejövő számra mutat
   const other = 1 - active;
+  if (helper) loopStop();
   fade = null; pendingNext = false; prep = null;
   try { players[other].stopVideo(); } catch (_) {}
   slots[active].style.opacity = 1; slots[other].style.opacity = 0;
@@ -1134,11 +1171,74 @@ function onState(i, e) {
 function preload(i, p) {
   const tr = trackAt(p);
   prep = { i, p, ready: false };
+  const lo = planNow(i).loop;
+  if (lo && helper) parkHelper(current[active], lo.cut - lo.L - 4);
   current[i] = tr;
   setVol(i, 0); setRate(i, 1);
   if (isIOS) { try { players[i].mute(); } catch (_) {} } // iPhone-on a hangerő nem állítható, ott némítunk
   players[i].loadVideoById({ videoId: tr.id });
 }
+
+/* ---------- ismétlés (loop): a kimenő szám két példányban fut, felváltva szólnak ----------
+   Amíg az egyik szól, a másik némán visszaugrik L mp-cel, és tempólökéssel pontosan a helyére áll. */
+let hop = 0.1;             // ennyivel ugrunk előbbre, mert az ugrás időbe telik; menet közben tanulja
+let helper = null, helperId = "", helperParked = false, lp = null;
+function parkHelper(tr, at) {
+  helperId = tr.id; helperParked = false;
+  try { helper.setVolume(0); helper.setPlaybackRate(1); helper.loadVideoById({ videoId: tr.id, startSeconds: Math.max(0, at) }); } catch (_) { helperId = ""; }
+}
+function loopStart(plan, i) {
+  if (!helper || !plan || helperId !== current[i].id || !helperParked) return;
+  lp = { cut: plan.cut, L: plan.L, n: plan.n, k: 0, lead: players[i], fol: helper, main: players[i], armed: 0, seen: [], busy: 0, err: 9, vol: 0, wait: false };
+}
+function loopStop() {
+  helperId = ""; helperParked = false; lp = null;
+  try { helper.setVolume(0); helper.stopVideo(); } catch (_) {}
+}
+function outVol(v) {   // a kimenő hangereje: mindig csak az épp szóló példány hallatszik
+  v = Math.round(v);
+  if (!lp) { setVol(fade.from, v); return; }
+  if (lp.vol !== v) { lp.vol = v; try { lp.lead.setVolume(v); } catch (_) {} }
+}
+function loopTick() {
+  if (!lp || lp.k >= lp.n || lp.wait) return;
+  if (!fade || !on) { loopStop(); return; }
+  const now = performance.now(), t = lp.lead.getCurrentTime(), left = lp.cut - t;
+  if (!lp.armed) {
+    if (left > Math.min(4.5, lp.L - 0.6) || left < 1.5 || document.hidden) { if (left < 1.5) lp.k = lp.n; return; }
+    lp.armed = now; lp.seen = []; lp.busy = now + 150; lp.err = 9;
+    try { lp.fol.setVolume(0); lp.fol.setPlaybackRate(1); lp.fol.seekTo(t - lp.L + hop, true); lp.hops = 1; lp.fol.playVideo(); } catch (_) {}
+    return;
+  }
+  const plays = lp.fol.getPlayerState() === YT.PlayerState.PLAYING, e = lp.fol.getCurrentTime() - (t - lp.L);
+  if (left < 0.08) {
+    if (!plays || Math.abs(lp.err) > 0.045 || left < -0.03) { lp.k = lp.n; return; }   // nem állt be időben: ismétlés nélkül megy tovább
+    const me = lp; lp.wait = true;
+    setTimeout(() => {
+      if (lp !== me) return;
+      const old = lp.lead;
+      try { lp.fol.setVolume(lp.vol); old.setVolume(0); } catch (_) {}
+      lp.lead = lp.fol; lp.fol = old; lp.k++; lp.armed = 0; lp.wait = false; lp.done = lp.k;
+    }, Math.max(0, left * 1000));
+    return;
+  }
+  if (!plays || now < lp.busy) return;
+  lp.seen.push(e);
+  if (lp.seen.length < 4) return;
+  const m = lp.seen.sort((a, b) => a - b)[2] - 0.028; lp.seen = []; lp.err = m;   // 28 ms: ennyivel szólal meg később (hangból mérve)
+  if (Math.abs(m) > 0.2 && lp.hops < 3 && left > 1.5) {   // nagy eltérés: inkább újra ugrunk, a tanult késéssel
+    hop = Math.max(0, Math.min(0.8, hop - m)); lp.hops++; lp.err = 9; lp.busy = now + 250;
+    try { lp.fol.seekTo(t - lp.L + hop, true); } catch (_) {}
+    return;
+  }
+  if (Math.abs(m) > 0.012 && left > 0.5) {
+    const ms = Math.max(40, Math.min(1200, Math.abs(m) / 0.25 * 1000 - 60)), f = lp.fol;
+    try { f.setPlaybackRate(m > 0 ? 0.75 : 1.25); } catch (_) {}
+    setTimeout(() => { try { f.setPlaybackRate(1); } catch (_) {} }, ms);
+    lp.busy = now + ms + 200; lp.err = 0.04;
+  }
+}
+setInterval(loopTick, 25);
 
 const full = (i) => master * ((current[i] && current[i].l) || 1);   // l: a hangosabb számokat ennyire vesszük vissza
 function setVol(i, v) { try { players[i].setVolume(Math.round(v)); } catch (_) {} }
@@ -1156,15 +1256,16 @@ function startOn(i, tr, vol, from = entryOf(tr)) {
 /* ---------- átúsztatás (DJ crossfade) ---------- */
 function beginCrossfade(hard, quick) {
   if (fade || pendingNext) return;
+  if (quick || hard) loopStop();
   const to = 1 - active, pl = planNow(to);
-  if (quick && pl.sync) pl.inAt = entryOf(trackAt(pos + 1));
+  if (quick) pl.inAt = entryOf(trackAt(pos + 1));
   pos++;
   const tr = trackAt(pos);
   pendingNext = true;
   const from = current[active];
   let len = hard ? 0.4 : Math.max(0.4, pl.len);
   if (quick) len = Math.min(len, 6);   // „Következő” gomb: ne kelljen sokat várni
-  fade = { from: active, to, len, smart: pl.smart && !hard, sync: hard || quick ? null : pl.sync, quick, fx: dj && club && !hard && !blend(from, tr).ok, elapsed: 0, started: false, waitSince: performance.now() };
+  fade = { from: active, to, len, smart: pl.smart && !hard, drop: hard || quick ? 0 : pl.drop || 0, sync: hard || quick ? null : pl.sync, quick, fx: dj && club && !hard && (!blend(from, tr).ok || (!!pl.drop && Math.random() < 0.5)), elapsed: 0, started: false, waitSince: performance.now() };
   if (prep && prep.i === to && prep.p === pos) {
     // már be van töltve → csak az elejéről elindítjuk, nincs várakozás
     current[to] = tr;
@@ -1175,6 +1276,7 @@ function beginCrossfade(hard, quick) {
   } else {
     startOn(to, tr, 0, pl.inAt);
   }
+  if (!quick && !hard && fade.drop && pl.loop) loopStart(pl.loop, active);
   // a belépő szám felveszi a szóló szám tempóját; a váltás végén visszaáll az eredetire
   if (dj && !hard) setRate(to, blend(from, tr).rate);
   prep = null;
@@ -1183,6 +1285,7 @@ function beginCrossfade(hard, quick) {
 
 function finishFade() {
   const { from, to } = fade;
+  loopStop();
   try { players[from].stopVideo(); } catch (_) {}
   setVol(to, full(to)); setRate(to, 1); setRate(from, 1);
   slots[to].style.opacity = 1; slots[from].style.opacity = 0;
@@ -1231,12 +1334,14 @@ function tick() {
   } else if (fade.started) {
     // csak akkor haladunk, amikor a bejövő szám ténylegesen szól (ha megakad, a keverés is vár)
     if (players[fade.to].getPlayerState() === YT.PlayerState.PLAYING) {
-      if (fade.sync) {   // ütemre illesztve a szóló szám órája vezet
+      if (fade.sync && !fade.running) {   // ütemre illesztve a szóló szám órája vezet
         align(fade, now);
         const t = players[fade.from].getCurrentTime();
-        if (p.getPlayerState() !== YT.PlayerState.ENDED && t < fade.sync.at) fade.elapsed = -dt;
+        if (p.getPlayerState() !== YT.PlayerState.ENDED && t < fade.sync.at) fade.elapsed = -dt; else fade.running = true;
       }
-      if (fade.fx && fade.elapsed >= 0) { fade.fx = false; if (fade.len > 1.5) sweep(fade.len * 0.5); }
+      // a felívelő effekt a drop pillanatában tetőzik
+      if (fade.drop && fade.fx) { if (fade.elapsed >= (fade.drop - 4) * 1000) { fade.fx = false; sweep(4); } }
+      else if (fade.fx && fade.elapsed >= 0) { fade.fx = false; if (fade.len > 1.5) sweep(fade.len * 0.5); }
       fade.elapsed += dt;
     }
     // lágy be- és kilépés; egyenletes teljesítmény, nincs hanglyuk
@@ -1244,9 +1349,11 @@ function tick() {
     const x = Math.max(0, Math.min(1, fade.elapsed / (fade.len * 1000)));
     // a bejövő fokozatosan felúszik, középen mindkettő szól, utána a kimenő lassan elhalkul
     const s = soft(fade.smart ? x / 0.6 : x), q = soft(fade.smart ? (x - 0.35) / 0.65 : x);
-    const vOut = Math.cos(q * Math.PI / 2), vIn = Math.sin(s * Math.PI / 2);
-    setVol(fade.from, full(fade.from) * vOut); setVol(fade.to, full(fade.to) * vIn);
-    slots[fade.to].style.opacity = s; slots[fade.from].style.opacity = 1 - s * 0.999;
+    const dv = fade.drop ? dropVol(fade.elapsed / 1000 - fade.drop, fade.drop, fade.len - fade.drop) : null;
+    const vOut = dv ? dv.vOut : Math.cos(q * Math.PI / 2), vIn = dv ? dv.vIn : Math.sin(s * Math.PI / 2);
+    outVol(full(fade.from) * vOut); setVol(fade.to, full(fade.to) * vIn);
+    const o = dv ? dv.vIn : s;
+    slots[fade.to].style.opacity = o; slots[fade.from].style.opacity = 1 - o * 0.999;
     slots[fade.to].style.zIndex = 2; slots[fade.from].style.zIndex = 1;
     $("mOut").style.height = (vOut * 100) + "%"; $("mIn").style.height = (vIn * 100) + "%";
     $("xfade").classList.add("active");
@@ -1299,7 +1406,7 @@ $("power").addEventListener("click", () => {
     slots[active].style.opacity = 1; slots[1 - active].style.opacity = 0;
     startOn(active, trackAt(pos), master);
   } else {
-    stopFx();
+    stopFx(); loopStop();
     players.forEach((p) => { try { p.stopVideo(); } catch (_) {} });
     if (fade) { active = fade.to; fade = null; pendingNext = false; }
     prep = null; stallSince = 0; wasPlaying = false; $("resume").hidden = true;
