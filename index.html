@@ -153,14 +153,12 @@ header h1 { white-space: nowrap; }
 @media (max-width: 480px) { header { gap: 8px; } header h1 { font-size: 17px; } .lamp { font-size: 12px; gap: 5px; white-space: nowrap; } .crowd { gap: 4px; } }
 @media (max-width: 480px) { .crowd .word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 .stage { position: relative; min-width: 0; isolation: isolate; }
-.lights { position: absolute; inset: -26px; z-index: -1; border-radius: 48px; opacity: 0; pointer-events: none; filter: blur(34px); transition: opacity 1.2s;
-  background: conic-gradient(from 40deg, var(--accent), hsl(var(--hue, 265) 85% 58%), hsl(calc(var(--hue, 265) + 70) 85% 55%), var(--accent)); }
-.lights.on { opacity: .5; animation: breathe var(--beat, 1.2s) ease-in-out infinite alternate; }
-@keyframes breathe { from { transform: scale(.975); } to { transform: scale(1.02); } }
+.lights { position: absolute; inset: -26px; z-index: -1; border-radius: 48px; opacity: 0; pointer-events: none; filter: blur(24px) saturate(1.3); transition: opacity 1.2s;
+  background: conic-gradient(from var(--turn, 40deg), var(--accent), hsl(var(--hue, 265) 85% 58%), hsl(calc(var(--hue, 265) + 70) 85% 55%), var(--accent)); }
+.lights.on { opacity: .5; transition: none; will-change: opacity, transform; }   /* az ütemre mozgást a lightTick() adja */
 @media (max-width: 1180px) { .lights { inset: -22px -5px; } }
 body.pocket .lights { display: none; }
 @media (prefers-reduced-motion: reduce) {
-  .lights.on { animation: none; }
   * { transition: none !important; } }
 </style>
 </head>
@@ -1370,11 +1368,49 @@ setInterval(tick, 50);
 
 function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 
+/* ---------- fények: a ragyogás a szóló szám ütemére lüktet, ütésenként fordul, ütemenként színt vált ----------
+   Az ütést a lejátszó órájából és a kimért ütemindulásból számoljuk. Másodpercenként legfeljebb 3 villanás (fényérzékenyek miatt). */
+const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+const lit = { beat: null, off: true };
+function lightTick() {
+  requestAnimationFrame(lightTick);
+  const el = $("lights");
+  if (!(on && dj && club) || calm.matches || document.body.classList.contains("pocket")) {
+    if (!lit.off) { lit.off = true; lit.beat = null; el.style.opacity = el.style.transform = ""; }
+    return;
+  }
+  lit.off = false;
+  // váltás közben a drop pillanatáig a régi szám vezet, utána az új
+  const x = fade ? fade.elapsed / 1000 : 0, since = fade && fade.drop ? x - fade.drop : null;
+  const inc = !!fade && fade.started && (since !== null ? since >= 0 : x > fade.len / 2);
+  const i = inc ? fade.to : active, tr = current[i], pl = !inc && lp ? lp.lead : players[i];
+  if (!tr) return;
+  let t = 0, plays = false;
+  try { t = pl.getCurrentTime(); plays = pl.getPlayerState() === YT.PlayerState.PLAYING; } catch (_) {}
+  // a legközelebbi, mérten ütésre eső ponttól számolunk, így a szám végére sem csúszik el
+  const beat = beatOf(tr), marks = [tr.g || 0];
+  if (tr.q & 2) marks.push(tr.x); if (tr.q & 4) marks.push(tr.o);
+  const from = marks.reduce((a, b) => Math.abs(b - t) < Math.abs(a - t) ? b : a), pos4 = (t - from) / beat, n = Math.floor(pos4);
+  const known = !!tr.b && t >= (tr.g || 0) - 0.05;
+  let force = !plays ? 0 : known ? 0.6 + 0.4 * (tr.n === undefined ? 0.5 : tr.n / 9) : 0.3;
+  if (since !== null && since < 0 && x > 0) force = Math.min(1, force * (0.7 + 0.6 * x / fade.drop));   // felépítés: egyre erősebb
+  let p = Math.exp(-(pos4 - n) * 3.2) * (((n % 4) + 4) % 4 === 0 ? 1 : 0.72) * force;
+  if (since !== null && since >= 0) p = Math.max(p, Math.exp(-since * 1.6));                              // drop: nagy felvillanás
+  el.style.opacity = (0.3 + 0.7 * p).toFixed(3);
+  el.style.transform = "scale(" + (0.975 + 0.055 * p).toFixed(4) + ")";
+  const key = tr.id + n;
+  if (plays && key !== lit.beat) {
+    lit.beat = key;
+    el.style.setProperty("--hue", ((180 + (tr.k || 0) * 14 + Math.floor(n / 4) * 55) % 360 + 360) % 360);
+    el.style.setProperty("--turn", 40 + n * 45 + "deg");
+  }
+}
+requestAnimationFrame(lightTick);
+
 /* ---------- kijelzők ---------- */
 function showNow() {
   const tr = fade ? current[fade.from] : current[active];
   $("lights").classList.toggle("on", !!(on && dj && club));
-  if (tr) { $("lights").style.setProperty("--beat", (beatOf(tr) * 2).toFixed(2) + "s"); $("lights").style.setProperty("--hue", 180 + (tr.k || 0) * 14); }
   $("nowTitle").textContent = tr && on ? tr.t : "Adásra kész";
   $("nowArtist").textContent = tr && on ? tr.a : "\u00a0";
   document.title = tr && on ? tr.t + " · bencewebdev rádió" : "bencewebdev rádió";
